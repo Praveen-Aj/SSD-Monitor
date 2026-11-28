@@ -125,7 +125,16 @@ def get_drive_detail(
     if dev is None:
         raise HTTPException(status_code=404, detail=f"Drive '{hardware_uid}' not found")
 
-    dev_vols = [VolumeItem(**v) for v in volumes if v.get("hardware_uid") == hardware_uid]
+    dev_vols = [
+        VolumeItem(
+            **{
+                **v,
+                "volume_uid": v.get("volume_uid") or f"VOL:{v.get('drive_letter') or hardware_uid}",
+            }
+        )
+        for v in volumes
+        if v.get("hardware_uid") == hardware_uid
+    ]
     smart_row = smart_map.get(hardware_uid)
     rep_row = health_reports.get(hardware_uid)
     usb_rows = state.db.get_usb_history(hardware_uid=hardware_uid, limit=50)

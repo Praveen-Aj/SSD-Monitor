@@ -215,6 +215,60 @@ class TestMilestone2Hardening(unittest.TestCase):
             unrelated.terminate()
             unrelated.wait(timeout=5)
 
+    def test_drive_detail_synthesizes_missing_volume_uid_and_ignores_benign_ntfs_98(self) -> None:
+        from core.alert_manager import AlertManager
+
+        app = create_app(
+            config_path=self.cfg_path,
+            db_path=self.db_path,
+            base_dir=self.base,
+            start_services=False,
+        )
+        with TestClient(app) as client:
+            state = app.state.monitor_state
+            uid = "SERIAL:FD2025072800BD"
+            state.db.upsert_device(
+                {
+                    "hardware_uid": uid,
+                    "uid_confidence": "HIGH",
+                    "model": "cablet USB 3.0",
+                    "bus_type": "USB",
+                    "disk_number": 2,
+                    "is_connected": True,
+                }
+            )
+            # Simulate live state volume dict without volume_uid
+            with state.service._state_lock:
+                state.service._devices = state.db.get_devices()
+                state.service._volumes = [
+                    {
+                        "drive_letter": "F",
+                        "label": "Movies",
+                        "filesystem": "NTFS",
+                        "total_bytes": 1000201977856,
+                        "free_bytes": 165118820352,
+                        "used_bytes": 835083157504,
+                        "used_pct": 83.5,
+                        "hardware_uid": uid,
+                    }
+                ]
+
+            res = client.get(f"/api/v1/drives/{uid}")
+            self.assertEqual(res.status_code, 200)
+            body = res.json()
+            self.assertEqual(body["device"]["disk_number"], 2)
+            self.assertEqual(len(body["volumes"]), 1)
+            self.assertEqual(body["volumes"][0]["drive_letter"], "F")
+
+            am = AlertManager(db=state.db, config=state.config)
+            sev_healthy = am._classify_event_severity(
+                "Microsoft-Windows-Ntfs",
+                98,
+                "CONFIRMED",
+                "Volume C: (\\Device\\HarddiskVolume3) is healthy.  No action is needed.",
+            )
+            self.assertIsNone(sev_healthy)
+
 
 if __name__ == "__main__":
     unittest.main()

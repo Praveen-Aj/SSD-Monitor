@@ -253,7 +253,7 @@ export function OverviewView({
                       </p>
 
                       {/* Key Telemetry Metrics */}
-                      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
                         <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
                           <span className="text-[11px] text-zinc-500">Connection</span>
                           <p className="mt-1 font-mono text-sm font-medium tabular-nums text-zinc-100">
@@ -345,13 +345,13 @@ export function OverviewView({
                   key={drive.hardware_uid}
                   innerClassName="flex flex-col justify-between p-5"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] font-mono text-sm font-semibold text-zinc-100">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] font-mono text-sm font-semibold text-zinc-100">
                         {letter}:
                       </div>
-                      <div>
-                        <h3 className="text-sm font-semibold text-zinc-100">
+                      <div className="min-w-0">
+                        <h3 className="truncate text-sm font-semibold text-zinc-100">
                           {drive.friendly_name || drive.model || "Storage Device"}
                         </h3>
                         <p className="flex items-center gap-1.5 font-mono text-[11px] text-zinc-500">

@@ -121,7 +121,24 @@ export const apiClient = {
   },
 
   async getDriveDetail(hardwareUid: string): Promise<DriveDevice> {
-    return requestJson<DriveDevice>(`/api/v1/drives/${encodeURIComponent(hardwareUid)}`);
+    const data = await requestJson<
+      DriveDevice | {
+        device: DriveDevice;
+        volumes?: VolumeInfo[];
+        smart?: SmartSnapshot | null;
+        health_report?: DriveHealthReport;
+        usb_history?: UsbHistoryItem[];
+      }
+    >(`/api/v1/drives/${encodeURIComponent(hardwareUid)}`);
+    if (data && typeof data === "object" && "device" in data && data.device) {
+      return {
+        ...data.device,
+        volumes: data.volumes ?? data.device.volumes ?? [],
+        latest_smart: data.smart ?? data.device.latest_smart ?? null,
+        health: data.health_report ?? data.device.health,
+      };
+    }
+    return data as DriveDevice;
   },
 
   async getVolumes(): Promise<VolumeInfo[]> {
