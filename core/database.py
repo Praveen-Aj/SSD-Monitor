@@ -166,6 +166,12 @@ CREATE TABLE IF NOT EXISTS event_watermarks (
     last_record_id INTEGER NOT NULL,
     updated_utc TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    applied_utc TEXT NOT NULL
+);
 """
 
 
@@ -196,7 +202,25 @@ class DatabaseManager:
     def _init_schema(self) -> None:
         with self._lock:
             self._conn.executescript(_SCHEMA_SQL)
+            now = utc_now_iso()
+            migrations = [
+                (1, "initial_schema"),
+                (2, "api_query_helpers"),
+            ]
+            for version, name in migrations:
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO schema_migrations (version, name, applied_utc) VALUES (?, ?, ?)",
+                    (version, name, now),
+                )
             self._conn.commit()
+
+    def get_schema_migrations(self) -> list[dict[str, Any]]:
+        """Return applied schema migration records ordered by version."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT version, name, applied_utc FROM schema_migrations ORDER BY version ASC"
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     def close(self) -> None:
         """Close the SQLite connection."""
@@ -684,6 +708,178 @@ class DatabaseManager:
             rows = self._conn.execute(
                 f"SELECT * FROM monitoring_snapshots {where} ORDER BY timestamp_utc DESC, id DESC LIMIT ?",
                 params,
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_events_paginated(
+        self,
+        page: int = 1,
+        page_size: int = 50,
+        drive_letter: str | None = None,
+        hardware_uid: str | None = None,
+        provider: str | None = None,
+        event_id: int | None = None,
+        severity: str | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        search: str | None = None,
+        sort_by: str = "time_created_utc",
+        sort_dir: str = "desc",
+    ) -> dict[str, Any]:
+        """Return paginated, filtered, sorted Windows events."""
+        page = max(1, int(page))
+        page_size = max(1, min(500, int(page_size)))
+        allowed_sort = {
+            "time_created_utc": "time_created_utc",
+            "id": "id",
+            "event_id": "event_id",
+            "provider": "provider",
+            "level": "level",
+            "record_id": "record_id",
+            "drive_letter": "drive_letter",
+        }
+        sort_col = allowed_sort.get(sort_by, "time_created_utc")
+        direction = "ASC" if str(sort_dir).lower() == "asc" else "DESC"
+
+        clauses: list[str] = []
+        params: list[Any] = []
+        if drive_letter:
+            clauses.append("UPPER(RTRIM(drive_letter, ':\\\\')) = UPPER(?)")
+            params.append(drive_letter.strip().rstrip(":\\"))
+        if hardware_uid:
+            clauses.append("hardware_uid = ?")
+            params.append(hardware_uid)
+        if provider:
+            clauses.append("LOWER(provider) = LOWER(?)")
+            params.append(provider.strip())
+        if event_id is not None:
+            clauses.append("event_id = ?")
+            params.append(int(event_id))
+        if severity:
+            clauses.append("UPPER(level) = UPPER(?)")
+            params.append(severity.strip())
+        if date_from:
+            clauses.append("time_created_utc >= ?")
+            params.append(date_from.strip())
+        if date_to:
+            dt_to = date_to.strip()
+            if len(dt_to) == 10:
+                dt_to = f"{dt_to}T23:59:59Z"
+            clauses.append("time_created_utc <= ?")
+            params.append(dt_to)
+        if search:
+            clauses.append("(message LIKE ? OR provider LIKE ? OR correlation_reason LIKE ?)")
+            like = f"%{search.strip()}%"
+            params.extend([like, like, like])
+
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        offset = (page - 1) * page_size
+
+        with self._lock:
+            total_row = self._conn.execute(
+                f"SELECT COUNT(*) AS cnt FROM windows_events {where}",
+                params,
+            ).fetchone()
+            total = int(total_row["cnt"]) if total_row is not None else 0
+            rows = self._conn.execute(
+                f"SELECT * FROM windows_events {where} ORDER BY {sort_col} {direction}, id {direction} LIMIT ? OFFSET ?",
+                [*params, page_size, offset],
+            ).fetchall()
+
+        total_pages = max(1, (total + page_size - 1) // page_size) if total > 0 else 1
+        return {
+            "items": [dict(r) for r in rows],
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+        }
+
+    def get_smart_history(
+        self,
+        hardware_uid: str,
+        limit: int = 200,
+        hours: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return historical SMART snapshots for a device, ordered oldest-to-newest for charting."""
+        limit = max(1, min(2000, int(limit)))
+        clauses = ["hardware_uid = ?"]
+        params: list[Any] = [hardware_uid]
+        if hours is not None and hours > 0:
+            cutoff = (datetime.now(timezone.utc) - timedelta(hours=int(hours))).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            )
+            clauses.append("timestamp_utc >= ?")
+            params.append(cutoff)
+        where = " AND ".join(clauses)
+        with self._lock:
+            rows = self._conn.execute(
+                f"""
+                SELECT * FROM (
+                    SELECT * FROM smart_snapshots
+                    WHERE {where}
+                    ORDER BY timestamp_utc DESC, id DESC
+                    LIMIT ?
+                ) sub
+                ORDER BY timestamp_utc ASC, id ASC
+                """,
+                [*params, limit],
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_snapshot_history(
+        self,
+        hardware_uid: str,
+        limit: int = 200,
+        hours: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return historical monitoring/capacity snapshots for a device, ordered oldest-to-newest."""
+        limit = max(1, min(2000, int(limit)))
+        clauses = ["hardware_uid = ?"]
+        params: list[Any] = [hardware_uid]
+        if hours is not None and hours > 0:
+            cutoff = (datetime.now(timezone.utc) - timedelta(hours=int(hours))).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            )
+            clauses.append("timestamp_utc >= ?")
+            params.append(cutoff)
+        where = " AND ".join(clauses)
+        with self._lock:
+            rows = self._conn.execute(
+                f"""
+                SELECT * FROM (
+                    SELECT * FROM monitoring_snapshots
+                    WHERE {where}
+                    ORDER BY timestamp_utc DESC, id DESC
+                    LIMIT ?
+                ) sub
+                ORDER BY timestamp_utc ASC, id ASC
+                """,
+                [*params, limit],
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_usb_history(
+        self,
+        hardware_uid: str | None = None,
+        drive_letter: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        """Return USB lifecycle history events, newest first."""
+        limit = max(1, min(1000, int(limit)))
+        clauses: list[str] = []
+        params: list[Any] = []
+        if hardware_uid:
+            clauses.append("hardware_uid = ?")
+            params.append(hardware_uid)
+        if drive_letter:
+            clauses.append("UPPER(RTRIM(drive_letter, ':\\\\')) = UPPER(?)")
+            params.append(drive_letter.strip().rstrip(":\\"))
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT * FROM usb_history {where} ORDER BY timestamp_utc DESC, id DESC LIMIT ?",
+                [*params, limit],
             ).fetchall()
             return [dict(r) for r in rows]
 

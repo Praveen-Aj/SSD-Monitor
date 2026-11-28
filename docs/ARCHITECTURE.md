@@ -2,7 +2,9 @@
 
 ## Overview
 
-SSD-Monitor is a read-only Windows 11 storage health, reliability, and event-correlation desktop application built with Python 3.12 standard library only (`sqlite3`, `tkinter`/`ttk`, `subprocess`, `threading`, `queue`, `csv`, `html`, `json`).
+SSD-Monitor is a read-only Windows 11 storage health, reliability, and event-correlation web application built with:
+- **Backend**: Python 3.12 + FastAPI + Uvicorn + Pydantic v2 + SQLite (WAL mode)
+- **Frontend**: React 19 + TypeScript + Vite + Tailwind CSS + `@phosphor-icons/react`
 
 It continuously monitors internal and external drives (`C:`, `E:`, `F:`) while strictly never writing to `E:` or `F:`, never running destructive repair tools (`chkdsk /f`, `diskpart`), and never falsely attributing unverified bus-level resets to a specific drive.
 
@@ -12,14 +14,15 @@ It continuously monitors internal and external drives (`C:`, `E:`, `F:`) while s
 
 ```
 +-------------------------------------------------------------------+
-|                         UI Layer (Tkinter/ttk)                    |
-|  Dashboard | Drive Details | Event History | Alerts | Settings    |
+|             Frontend Web UI (React + TypeScript + Vite)           |
+|  Overview | Drive Diagnostics | Event Explorer | Alerts | Reports |
 +---------------------------------+---------------------------------+
-                                  ^  queue.Queue + root.after()
+                                  ^  HTTP /api/v1/* (JSON)
 +---------------------------------+---------------------------------+
-|                        Service Layer                              |
-|  MonitoringService (7 isolated daemon threads)                    |
-|  NotificationService (WinRT Toast) | SchedulerService (schtasks)  |
+|                    FastAPI Backend (127.0.0.1:8000)               |
+|  system | drives | telemetry | events | alerts | reports | settings|
+|  + Lifespan managing MonitoringService & SchedulerService         |
+|  + Static serving of frontend/dist in production mode             |
 +---------------------------------+---------------------------------+
                                   |
 +---------------------------------+---------------------------------+
@@ -35,8 +38,8 @@ It continuously monitors internal and external drives (`C:`, `E:`, `F:`) while s
                                   |
 +---------------------------------+---------------------------------+
 |                 Persistence & Utilities                           |
-|  DatabaseManager (SQLite WAL) | powershell.py | device_mapping.py |
-|  logger.py (RotatingFileHandler) | helpers.py (SingleInstanceLock)|
+|  DatabaseManager (SQLite WAL + schema_migrations)                 |
+|  powershell.py | device_mapping.py | logger.py | helpers.py       |
 +-------------------------------------------------------------------+
 ```
 
@@ -76,12 +79,10 @@ If an event (such as `UASPStor` Event ID `129` on `\Device\RaidPort4` or `\Devic
 4. **Capacity**: Free-space percentage against configurable warning (`20%`) and critical (`10%`) thresholds.
 5. **Monitoring-Data Completeness**: Presence of live connection, volume telemetry, SMART counters, temperature sensor, and unique serial.
 
-Every report separates **Confirmed Facts** from **Possible Causes** and **Recommendations**.
-
 ---
 
-## Threading & UI Responsiveness
+## Threading & Lifecycle Isolation
 
-- `MonitoringService` runs 7 independent daemon worker threads (`availability`, `disk`, `events`, `filesystem`, `smart`, `usb`, `health_eval`).
-- Each worker runs inside an exception-isolated loop: a failure in one worker is logged to `logs/error.log` and `application_errors` in SQLite, pushes a `worker_error` message to `ui_queue`, and never crashes other workers.
-- Tkinter polls `ui_queue` via `root.after()`, keeping the UI thread non-blocking even during slow PowerShell queries.
+- `MonitoringService` runs 7 independent daemon worker threads (`availability`, `disk`, `events`, `filesystem`, `smart`, `usb`, `health_eval`) started inside the FastAPI `lifespan` context manager.
+- Repeated identical consecutive worker errors are deduplicated in logs (`ERROR` once, `DEBUG` thereafter) while `error_count` and `last_error` are exposed via `/api/v1/system/workers`.
+- Monitoring continues uninterrupted whether zero, one, or multiple browser tabs are open.

@@ -1,22 +1,36 @@
 # SSD-Monitor
 
-Read-only Windows 11 storage health, reliability, and event-correlation monitoring cockpit for internal and external SSDs (`C:`, `E:`, `F:`), built exclusively with Python 3.12 standard library.
+Read-only Windows 11 storage health, reliability, and event-correlation monitoring platform for internal and external SSDs (`C:`, `E:`, `F:`), powered by a **FastAPI** backend and **React + TypeScript + Vite** web UI.
 
 ## Key Principles
 
-- **Zero external dependencies**: Python 3.12 stdlib only (`sqlite3`, `tkinter`/`ttk`, `subprocess`, `threading`, `queue`, `csv`, `html`).
 - **Strictly read-only**: Never writes to `E:` or `F:`, never modifies registry/partitions/filesystems, and never runs destructive repair tools.
 - **Persistent hardware identity**: Tracks drives by non-zero serial number, USB PnP instance ID, or composite fingerprint—surviving `DiskNumber` and drive-letter changes.
 - **Honest event correlation**: Separates confirmed device correlations from unmapped bus-level resets (`UASPStor` Event 129 on `RaidPort4`/`RaidPort9`).
 - **NULL vs 0 SMART fidelity**: Missing SMART/temperature counters are stored as `NULL` and displayed as `N/A` (never `0`).
+- **Browser-independent monitoring**: Background `MonitoringService` and `SchedulerService` run inside the FastAPI lifespan independently of open browser tabs.
 
-## Usage
+## Quick Start
 
 ```powershell
-# Launch the Dark Technical Cockpit UI (default)
-python main.py
+# Start production web server (serves built frontend/dist on http://127.0.0.1:8000)
+.\start_ssd_monitor.ps1
 
-# Run background monitoring without UI
+# Or start in dev mode (FastAPI on :8000 + Vite dev server on :5173)
+.\start_ssd_monitor.ps1 -Dev
+
+# Stop running SSD-Monitor processes
+.\stop_ssd_monitor.ps1
+```
+
+## CLI Entry Points
+
+```powershell
+# Launch FastAPI + Uvicorn web server (default, 127.0.0.1:8000)
+python main.py
+python -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
+
+# Run background monitoring without HTTP server
 python main.py --headless
 
 # Run read-only hardware & event provider discovery check
@@ -29,7 +43,15 @@ python main.py --report-now
 ## Running Tests
 
 ```powershell
+# Backend & core unit/integration tests
+python -m pytest -v
 python -m unittest discover -s tests -v
+
+# Frontend typecheck, unit tests, and production build
+cd frontend
+npm run typecheck
+npm test
+npm run build
 ```
 
 ## Documentation

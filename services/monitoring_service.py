@@ -85,7 +85,21 @@ class MonitoringService:
         self._recent_events: list[dict[str, Any]] = []
         self._recent_usb_events: list[dict[str, Any]] = []
         self._health_reports: dict[str, dict[str, Any]] = {}
-        self._worker_status: dict[str, dict[str, Any]] = {}
+        self._worker_status: dict[str, dict[str, Any]] = {
+            name: {
+                "ok": True,
+                "last_poll_utc": None,
+                "last_success_utc": None,
+                "last_run_utc": None,
+                "last_error": None,
+                "error_count": 0,
+                "interval_sec": interval,
+                "running": False,
+                "duration_ms": None,
+            }
+            for name, interval in self.intervals.items()
+        }
+        self._last_logged_errors: dict[str, str] = {}
 
     def _on_new_alert(self, alert: Any) -> None:
         if self.notification_service is not None:
@@ -149,38 +163,91 @@ class MonitoringService:
         for t in self._threads.values():
             if t.is_alive():
                 t.join(timeout=timeout)
+        with self._state_lock:
+            for status in self._worker_status.values():
+                status["running"] = False
 
     def _worker_loop(self, name: str, fn: Callable[[], None], interval_sec: float) -> None:
         """Exception-isolated worker loop: one failure never kills other workers."""
+        with self._state_lock:
+            entry = self._worker_status.setdefault(
+                name,
+                {
+                    "ok": True,
+                    "last_poll_utc": None,
+                    "last_success_utc": None,
+                    "last_run_utc": None,
+                    "last_error": None,
+                    "error_count": 0,
+                    "interval_sec": interval_sec,
+                    "running": True,
+                    "duration_ms": None,
+                },
+            )
+            entry["running"] = True
+            entry["interval_sec"] = self.intervals.get(name, interval_sec)
+
         while not self._stop_event.is_set():
             started = time.monotonic()
+            poll_ts = _utc_now_iso()
             try:
                 fn()
+                duration_ms = int((time.monotonic() - started) * 1000)
                 with self._state_lock:
+                    prev = self._worker_status.get(name, {})
+                    if self._last_logged_errors.pop(name, None) is not None:
+                        self.logger.info("Worker '%s' recovered after previous error.", name)
                     self._worker_status[name] = {
                         "ok": True,
-                        "last_run_utc": _utc_now_iso(),
+                        "last_poll_utc": poll_ts,
+                        "last_success_utc": poll_ts,
+                        "last_run_utc": poll_ts,
                         "last_error": None,
-                        "duration_ms": int((time.monotonic() - started) * 1000),
+                        "error_count": int(prev.get("error_count", 0)),
+                        "interval_sec": self.intervals.get(name, interval_sec),
+                        "running": not self._stop_event.is_set(),
+                        "duration_ms": duration_ms,
                     }
             except Exception as exc:
-                err_msg = f"Worker '{name}' failed: {exc}"
-                self.logger.error(err_msg, exc_info=True)
+                err_str = str(exc)
+                duration_ms = int((time.monotonic() - started) * 1000)
+                is_duplicate_err = False
                 with self._state_lock:
+                    prev = self._worker_status.get(name, {})
+                    error_count = int(prev.get("error_count", 0)) + 1
+                    if self._last_logged_errors.get(name) == err_str:
+                        is_duplicate_err = True
+                    else:
+                        self._last_logged_errors[name] = err_str
                     self._worker_status[name] = {
                         "ok": False,
-                        "last_run_utc": _utc_now_iso(),
-                        "last_error": str(exc),
-                        "duration_ms": int((time.monotonic() - started) * 1000),
+                        "last_poll_utc": poll_ts,
+                        "last_success_utc": prev.get("last_success_utc"),
+                        "last_run_utc": poll_ts,
+                        "last_error": err_str,
+                        "error_count": error_count,
+                        "interval_sec": self.intervals.get(name, interval_sec),
+                        "running": not self._stop_event.is_set(),
+                        "duration_ms": duration_ms,
                     }
-                if self.db is not None and hasattr(self.db, "log_app_error"):
-                    try:
-                        self.db.log_app_error(f"Worker:{name}", str(exc))
-                    except Exception:
-                        pass
-                self._push_ui("worker_error", {"worker": name, "error": str(exc)})
 
-            self._stop_event.wait(timeout=max(0.5, interval_sec))
+                if is_duplicate_err:
+                    self.logger.debug("Worker '%s' repeated error (suppressed): %s", name, err_str)
+                else:
+                    self.logger.error("Worker '%s' failed: %s", name, err_str, exc_info=True)
+                    if self.db is not None and hasattr(self.db, "log_app_error"):
+                        try:
+                            self.db.log_app_error(f"Worker:{name}", err_str)
+                        except Exception:
+                            pass
+                self._push_ui("worker_error", {"worker": name, "error": err_str})
+
+            wait_sec = self.intervals.get(name, interval_sec)
+            self._stop_event.wait(timeout=max(0.5, float(wait_sec)))
+
+        with self._state_lock:
+            if name in self._worker_status:
+                self._worker_status[name]["running"] = False
 
     def run_once(self) -> dict[str, Any]:
         """Run one synchronous pass across all monitors (useful for CLI/refresh)."""
@@ -313,6 +380,31 @@ class MonitoringService:
             {"reports": reports, "alerts": alerts, "devices": devices, "volumes": volumes},
         )
 
+    def update_intervals(self, intervals: dict[str, Any]) -> None:
+        """Update worker polling intervals at runtime."""
+        with self._state_lock:
+            for key in ("availability", "disk", "events", "filesystem", "smart"):
+                if key in intervals and intervals[key] is not None:
+                    self.intervals[key] = float(intervals[key])
+            if "availability" in intervals and intervals["availability"] is not None:
+                self.intervals["usb"] = float(intervals["availability"])
+            for name, status in self._worker_status.items():
+                if name in self.intervals:
+                    status["interval_sec"] = self.intervals[name]
+
+    def get_worker_status(self) -> dict[str, dict[str, Any]]:
+        """Return a thread-safe copy of per-worker status telemetry."""
+        with self._state_lock:
+            result: dict[str, dict[str, Any]] = {}
+            for name, status in self._worker_status.items():
+                thread = self._threads.get(name)
+                is_running = bool(thread is not None and thread.is_alive() and not self._stop_event.is_set())
+                item = dict(status)
+                item["running"] = is_running
+                item["interval_sec"] = self.intervals.get(name, item.get("interval_sec", 0.0))
+                result[name] = item
+            return result
+
     def get_latest_state(self) -> dict[str, Any]:
         """Return a thread-safe snapshot of the current monitoring state."""
         with self._state_lock:
@@ -324,5 +416,5 @@ class MonitoringService:
                 "usb_events": list(self._recent_usb_events),
                 "health_reports": dict(self._health_reports),
                 "alerts": self.alert_manager.get_alerts(),
-                "worker_status": dict(self._worker_status),
+                "worker_status": self.get_worker_status(),
             }

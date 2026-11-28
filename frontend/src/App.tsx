@@ -1,0 +1,129 @@
+import { useCallback, useEffect, useState } from "react";
+import { apiClient } from "./api/client";
+import type {
+  AlertItem,
+  DriveDevice,
+  DriveHealthReport,
+  VolumeInfo,
+  WorkerStatus,
+} from "./types/api";
+import { FloatingNav, type NavRoute } from "./components/FloatingNav";
+import { OverviewView } from "./views/OverviewView";
+import { DriveDiagnosticsView } from "./views/DriveDiagnosticsView";
+import { EventExplorerView } from "./views/EventExplorerView";
+import { AlertsView } from "./views/AlertsView";
+import { SettingsReportsView } from "./views/SettingsReportsView";
+
+export function App() {
+  const [route, setRoute] = useState<NavRoute>("overview");
+  const [selectedDriveUid, setSelectedDriveUid] = useState<string | null>(null);
+  const [drives, setDrives] = useState<DriveDevice[]>([]);
+  const [volumes, setVolumes] = useState<VolumeInfo[]>([]);
+  const [healthMap, setHealthMap] = useState<Record<string, DriveHealthReport>>({});
+  const [workers, setWorkers] = useState<WorkerStatus[]>([]);
+  const [alerts, setAlerts] = useState<AlertItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const refreshCore = useCallback(async () => {
+    try {
+      const [d, v, h, w, a] = await Promise.all([
+        apiClient.getDrives(),
+        apiClient.getVolumes(),
+        apiClient.getAllHealthReports(),
+        apiClient.getWorkers(),
+        apiClient.getAlerts(),
+      ]);
+      setDrives(d);
+      setVolumes(v);
+      setHealthMap(h);
+      setWorkers(w);
+      setAlerts(a);
+      setError(null);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to reach SSD Monitor backend.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshCore();
+    const id = window.setInterval(() => {
+      void refreshCore();
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [refreshCore]);
+
+  const activeAlertCount = alerts.filter((a) => a.status.toUpperCase() === "ACTIVE").length;
+
+  const handleSelectDrive = (uid: string) => {
+    setSelectedDriveUid(uid);
+    setRoute("diagnostics");
+  };
+
+  return (
+    <div className="relative min-h-[100dvh] bg-[#050505] text-zinc-100">
+      {/* Subtle fixed hardware grain + radial ambient glow (no scrolling GPU repaints) */}
+      <div
+        aria-hidden="true"
+        className="obsidian-grain pointer-events-none fixed inset-0 z-0 opacity-70"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[420px] bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.08),transparent_65%)]"
+      />
+
+      <FloatingNav
+        activeRoute={route}
+        onNavigate={setRoute}
+        workers={workers}
+        activeAlertCount={activeAlertCount}
+      />
+
+      <main className="relative z-10 mx-auto w-full max-w-[1400px] px-4 pb-20 pt-10 md:px-6 md:pt-12">
+        {route === "overview" ? (
+          <OverviewView
+            drives={drives}
+            volumes={volumes}
+            healthMap={healthMap}
+            workers={workers}
+            alerts={alerts}
+            loading={loading}
+            error={error}
+            onRefresh={refreshCore}
+            onSelectDrive={handleSelectDrive}
+            onOpenAlerts={() => setRoute("alerts")}
+          />
+        ) : null}
+
+        {route === "diagnostics" ? (
+          <DriveDiagnosticsView
+            drives={drives}
+            volumes={volumes}
+            healthMap={healthMap}
+            selectedUid={selectedDriveUid}
+            onSelectUid={setSelectedDriveUid}
+          />
+        ) : null}
+
+        {route === "events" ? <EventExplorerView /> : null}
+
+        {route === "alerts" ? (
+          <AlertsView
+            alerts={alerts}
+            loading={loading}
+            error={error}
+            onRefresh={refreshCore}
+          />
+        ) : null}
+
+        {route === "settings" ? <SettingsReportsView /> : null}
+      </main>
+    </div>
+  );
+}
+
+export default App;
