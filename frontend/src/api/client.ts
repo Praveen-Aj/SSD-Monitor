@@ -79,6 +79,9 @@ export interface EventQueryParams {
   severity?: string;
   date_from?: string;
   date_to?: string;
+  search?: string;
+  sort_by?: string;
+  sort_dir?: "asc" | "desc";
   sort?: string;
 }
 
@@ -173,7 +176,9 @@ export const apiClient = {
     if (params.severity) sp.set("severity", params.severity);
     if (params.date_from) sp.set("date_from", params.date_from);
     if (params.date_to) sp.set("date_to", params.date_to);
-    if (params.sort) sp.set("sort_dir", params.sort);
+    if (params.search) sp.set("search", params.search);
+    if (params.sort_by) sp.set("sort_by", params.sort_by);
+    if (params.sort_dir || params.sort) sp.set("sort_dir", params.sort_dir ?? params.sort ?? "desc");
 
     const data = await requestJson<unknown>(`/api/v1/events?${sp.toString()}`);
     if (data && typeof data === "object") {
@@ -229,9 +234,16 @@ export const apiClient = {
   },
 
   async updateSettings(settings: AppSettings): Promise<AppSettings> {
-    return requestJson<AppSettings>("/api/v1/settings", {
-      method: "PUT",
-      body: JSON.stringify(settings),
-    });
+    const res = await requestJson<AppSettings | { ok: boolean; settings: AppSettings }>(
+      "/api/v1/settings",
+      {
+        method: "PUT",
+        body: JSON.stringify(settings),
+      },
+    );
+    if (res && typeof res === "object" && "settings" in res && res.settings) {
+      return res.settings;
+    }
+    return res as AppSettings;
   },
 };

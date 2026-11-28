@@ -744,8 +744,12 @@ class DatabaseManager:
         clauses: list[str] = []
         params: list[Any] = []
         if drive_letter:
-            clauses.append("UPPER(RTRIM(drive_letter, ':\\\\')) = UPPER(?)")
-            params.append(drive_letter.strip().rstrip(":\\"))
+            cleaned_drive = drive_letter.strip().upper().rstrip(":\\")
+            if cleaned_drive == "UNMAPPED":
+                clauses.append("(drive_letter IS NULL OR TRIM(drive_letter) = '')")
+            else:
+                clauses.append("UPPER(RTRIM(drive_letter, ':\\\\')) = UPPER(?)")
+                params.append(cleaned_drive)
         if hardware_uid:
             clauses.append("hardware_uid = ?")
             params.append(hardware_uid)
@@ -873,8 +877,12 @@ class DatabaseManager:
             clauses.append("hardware_uid = ?")
             params.append(hardware_uid)
         if drive_letter:
-            clauses.append("UPPER(RTRIM(drive_letter, ':\\\\')) = UPPER(?)")
-            params.append(drive_letter.strip().rstrip(":\\"))
+            cleaned_drive = drive_letter.strip().upper().rstrip(":\\")
+            if cleaned_drive == "UNMAPPED":
+                clauses.append("(drive_letter IS NULL OR TRIM(drive_letter) = '')")
+            else:
+                clauses.append("UPPER(RTRIM(drive_letter, ':\\\\')) = UPPER(?)")
+                params.append(cleaned_drive)
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self._lock:
             rows = self._conn.execute(

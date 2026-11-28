@@ -138,7 +138,7 @@ def create_app(
         ],
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["*"],
+        allow_headers=["Content-Type", "Accept"],
     )
 
     @app_instance.middleware("http")

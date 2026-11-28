@@ -23,6 +23,10 @@ export function EventExplorerView() {
   const [eventId, setEventId] = useState("");
   const [severity, setSeverity] = useState("");
   const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState("time_created_utc");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
   const [events, setEvents] = useState<WindowsEventItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -34,16 +38,25 @@ export function EventExplorerView() {
   const loadEvents = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const cleanedEventId = eventId.trim();
+    if (cleanedEventId && !/^\d+$/.test(cleanedEventId)) {
+      setLoading(false);
+      setError("Event ID must be a numeric identifier (e.g. 129, 51, 153).");
+      return;
+    }
     try {
       const res = await apiClient.getEvents({
         page,
         page_size: 20,
         drive: drive || undefined,
-        provider: provider || undefined,
-        event_id: eventId || undefined,
+        provider: provider.trim() || undefined,
+        event_id: cleanedEventId || undefined,
         severity: severity || undefined,
         date_from: dateFrom || undefined,
-        sort: "desc",
+        date_to: dateTo || undefined,
+        search: search.trim() || undefined,
+        sort_by: sortBy,
+        sort_dir: sortDir,
       });
       setEvents(res.items);
       setTotal(res.total);
@@ -53,7 +66,20 @@ export function EventExplorerView() {
     } finally {
       setLoading(false);
     }
-  }, [page, drive, provider, eventId, severity, dateFrom]);
+  }, [page, drive, provider, eventId, severity, dateFrom, dateTo, search, sortBy, sortDir]);
+
+  const resetFilters = () => {
+    setDrive("");
+    setProvider("");
+    setEventId("");
+    setSeverity("");
+    setDateFrom("");
+    setDateTo("");
+    setSearch("");
+    setSortBy("time_created_utc");
+    setSortDir("desc");
+    setPage(1);
+  };
 
   useEffect(() => {
     void loadEvents();
@@ -167,6 +193,86 @@ export function EventExplorerView() {
               }}
               className="w-full rounded-xl border border-white/10 bg-[#050505] px-3 py-2 font-mono text-xs text-zinc-100 outline-none focus:border-emerald-500/50"
             />
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-1 gap-3 border-t border-white/[0.06] pt-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="sm:col-span-2">
+            <label htmlFor="ev-search" className="mb-1.5 block text-[11px] font-medium text-zinc-400">
+              Message / correlation search
+            </label>
+            <input
+              id="ev-search"
+              type="text"
+              placeholder="Search message, provider, RaidPort..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              className="w-full rounded-xl border border-white/10 bg-[#050505] px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600 outline-none focus:border-emerald-500/50"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="ev-date-to" className="mb-1.5 block text-[11px] font-medium text-zinc-400">
+              To date (UTC)
+            </label>
+            <input
+              id="ev-date-to"
+              type="date"
+              value={dateTo}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setPage(1);
+              }}
+              className="w-full rounded-xl border border-white/10 bg-[#050505] px-3 py-2 font-mono text-xs text-zinc-100 outline-none focus:border-emerald-500/50"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="ev-sort-by" className="mb-1.5 block text-[11px] font-medium text-zinc-400">
+              Sort by
+            </label>
+            <div className="flex gap-2">
+              <select
+                id="ev-sort-by"
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value);
+                  setPage(1);
+                }}
+                className="w-full rounded-xl border border-white/10 bg-[#050505] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-emerald-500/50"
+              >
+                <option value="time_created_utc">Timestamp</option>
+                <option value="event_id">Event ID</option>
+                <option value="provider">Provider</option>
+                <option value="level">Severity</option>
+                <option value="drive_letter">Drive</option>
+                <option value="record_id">Record ID</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => {
+                  setSortDir((d) => (d === "desc" ? "asc" : "desc"));
+                  setPage(1);
+                }}
+                aria-label="Toggle sort direction"
+                className="rounded-xl border border-white/10 bg-[#050505] px-2.5 py-2 font-mono text-[11px] uppercase text-zinc-200 transition hover:bg-white/[0.06]"
+              >
+                {sortDir}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-end">
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.08] active:scale-[0.98]"
+            >
+              Reset filters
+            </button>
           </div>
         </div>
       </BezelCard>

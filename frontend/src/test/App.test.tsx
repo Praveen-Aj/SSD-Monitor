@@ -422,4 +422,42 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save configuration" }));
     expect(await screen.findByText("Settings validated and saved to config.json.")).toBeInTheDocument();
   });
+
+  it("supports Event Explorer sort/search/validation and unwraps SettingsUpdateResponse", async () => {
+    render(<App />);
+    await screen.findByText("Foxin FX 512 Pro");
+
+    fireEvent.click(screen.getByRole("button", { name: "Events" }));
+    await screen.findByText("UASPStor");
+
+    fireEvent.change(screen.getByLabelText("Message / correlation search"), {
+      target: { value: "RaidPort4" },
+    });
+    fireEvent.change(screen.getByLabelText("Sort by"), { target: { value: "event_id" } });
+    fireEvent.click(screen.getByRole("button", { name: "Toggle sort direction" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("search=RaidPort4"),
+        expect.anything(),
+      );
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("sort_by=event_id&sort_dir=asc"),
+        expect.anything(),
+      );
+    });
+
+    fireEvent.change(screen.getByLabelText("Event ID"), { target: { value: "abc" } });
+    expect(await screen.findByText("Event ID must be a numeric identifier (e.g. 129, 51, 153).")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(await screen.findByText("UASPStor")).toBeInTheDocument();
+
+    // Verify SettingsReportsView keeps form intact after PUT /api/v1/settings returning { ok, settings }
+    fireEvent.click(screen.getByRole("button", { name: "Reports & Settings" }));
+    await screen.findByText("Monitoring configuration");
+    fireEvent.click(screen.getByRole("button", { name: "Save configuration" }));
+    expect(await screen.findByText("Settings validated and saved to config.json.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Availability")).toBeInTheDocument();
+  });
 });

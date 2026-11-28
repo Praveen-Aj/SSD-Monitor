@@ -62,3 +62,17 @@ On this Windows 11 host:
 - `GET`/`PUT /api/v1/settings` (rejects `essential_error_logging=False` and `E:`/`F:` paths with `422`)
 - Static `frontend/dist` SPA serving (`GET /`, `GET /alerts`, `GET /assets/app.js`, and `404` JSON on `/api/v1/does-not-exist`)
 - Lifespan monitoring worker continuity (`start_services=True` starts 7 workers)
+
+---
+
+## Milestone 2 – Architecture Hardening & Web Validation (2026-11-29)
+
+### Test Suites
+- **Backend & Hardening (`python -m pytest -v`)**: **39 passed in 57.52s** (includes `tests/test_hardening.py`: duplicate `SingleInstanceLock`, `UNMAPPED` + `sort_by`/`sort_dir`/`search` event queries, settings cross-field & `E:`/`F:` path rejection, graceful worker/scheduler shutdown, and `stop_ssd_monitor.ps1` refusing to kill unrelated Python processes).
+- **Frontend (`frontend/`)**:
+  - `npm run typecheck` (`tsc --noEmit`): exit code `0`
+  - `npm test` (`vitest run`): **4 passed** (`16.62s`) in `src/test/App.test.tsx` (covering all 5 views, loading/empty/error states, Event Explorer search/sort/numeric validation, and `SettingsUpdateResponse` unwrapping)
+  - `npm run build` (`tsc -b && vite build`): `✓ built in 10.26s` (`dist/index.html`, `dist/assets/*.css`, `dist/assets/*.js`)
+
+### Known Limitations
+- **Browser Screenshots**: Chrome DevTools remote debugging (`DevToolsActivePort`) is not enabled on this host, so automated Chrome screenshots could not be captured by the browser automation agent. Production static serving (`http://127.0.0.1:8000/`) and all `/api/v1/*` endpoints were verified live against the running server.
