@@ -1,0 +1,48 @@
+{
+  "target_drives": ["C", "E", "F"],
+  "intervals": {
+    "availability": 15,
+    "disk": 30,
+    "events": 10,
+    "filesystem": 60,
+    "smart": 300,
+    "report_hour": 0
+  },
+  "thresholds": {
+    "capacity": {
+      "warning_pct": 20,
+      "critical_pct": 10
+    },
+    "temperature": {
+      "warning_c": 55,
+      "critical_c": 70
+    },
+    "event_alert_thresholds": {
+      "window_minutes": 15,
+      "warning_count": 3,
+      "critical_count": 10,
+      "reset_storm_count": 3,
+      "critical_event_ids": [7, 15, 55, 98, 153, 157]
+    }
+  },
+  "notifications": {
+    "enabled": true,
+    "toast_on_critical": true,
+    "toast_on_warning": false,
+    "sound_enabled": false,
+    "cooldown_seconds": 300
+  },
+  "retention_days": 90,
+  "theme": "dark_cockpit",
+  "paths": {
+    "database": "data/ssd_monitor.db",
+    "logs": "logs",
+    "backups": "backups",
+    "reports": "reports"
+  },
+  "logging": {
+    "level": "INFO",
+    "max_bytes": 5242880,
+    "backup_count": 5
+  }
+}

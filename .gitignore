@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Runtime data, logs, backups, reports (kept locally on C:, excluded from git)
+data/
+logs/
+backups/
+reports/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+.env
+.env.*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
