@@ -1,13 +1,17 @@
 import { useState } from "react";
 import {
   BellRinging,
+  CaretDown,
+  CaretUp,
   Check,
   CheckCircle,
+  Clock,
   ShieldCheck,
 } from "@phosphor-icons/react";
 import { apiClient } from "../api/client";
 import type { AlertItem } from "../types/api";
 import { formatUtcToLocal } from "../utils/format";
+import { translateAlert } from "../utils/plainEnglish";
 import { BezelCard } from "../components/ui/BezelCard";
 import { HapticButton } from "../components/ui/HapticButton";
 import {
@@ -34,6 +38,7 @@ export function AlertsView({
 }: AlertsViewProps) {
   const [tab, setTab] = useState<(typeof TABS)[number]>("ACTIVE");
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const [actionError, setActionError] = useState<string | null>(null);
 
   const filtered =
@@ -61,6 +66,19 @@ export function AlertsView({
     }
   };
 
+  const handleSnooze = async (alertKey: string) => {
+    setBusyKey(alertKey);
+    setActionError(null);
+    try {
+      await apiClient.snoozeAlert(alertKey, 24);
+      await onRefresh();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to snooze alert.");
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
   const handleResolve = async (alertKey: string) => {
     setBusyKey(alertKey);
     setActionError(null);
@@ -74,19 +92,23 @@ export function AlertsView({
     }
   };
 
+  const toggleEvidence = (key: string) => {
+    setExpandedKeys((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   return (
     <section className="space-y-6 animate-fade-up">
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em] text-zinc-400">
             <BellRinging size={12} weight="regular" className="text-emerald-400" />
-            Incidents & Alerts
+            Drive Alerts
           </span>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight text-zinc-50">
-            Deduplicated incident lifecycle
+            Issues & recommended actions
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Repeated identical storage errors are grouped by alert key with occurrence counts and time windows.
+            Clear explanations and safe next steps for anything that needs your attention.
           </p>
         </div>
 
@@ -126,18 +148,20 @@ export function AlertsView({
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck size={22} weight="light" />}
-          title={`No ${tab.toLowerCase()} incidents`}
-          description="Storage thresholds, SMART counters, and Windows event monitors have no matching incidents in this state."
+          title={`No ${tab.toLowerCase()} alerts`}
+          description="Your drives are running smoothly with no matching alerts in this view."
         />
       ) : (
         <div className="space-y-4">
           {filtered.map((alert) => {
             const isBusy = busyKey === alert.alert_key;
             const upperStatus = alert.status.toUpperCase();
+            const copy = translateAlert(alert);
+            const showTech = Boolean(expandedKeys[alert.alert_key]);
             return (
               <BezelCard key={alert.alert_key} innerClassName="p-5 md:p-6">
                 <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
-                  <div className="space-y-2">
+                  <div className="flex-1 space-y-2.5">
                     <div className="flex flex-wrap items-center gap-2.5">
                       <StatusBadge status={alert.severity} />
                       <StatusBadge status={alert.status} />
@@ -151,37 +175,66 @@ export function AlertsView({
                       </span>
                     </div>
 
-                    <h2 className="text-base font-semibold text-zinc-100">{alert.title}</h2>
+                    <h2 className="text-base font-semibold text-zinc-100">{copy.title}</h2>
                     <p className="max-w-[75ch] text-xs leading-relaxed text-zinc-400">
-                      {alert.message}
+                      {copy.explanation}
                     </p>
 
-                    <div className="flex flex-wrap gap-x-5 gap-y-1 pt-1 font-mono text-[11px] tabular-nums text-zinc-500">
-                      <span>Key: {alert.alert_key}</span>
-                      <span>First seen: {formatUtcToLocal(alert.first_seen_utc)}</span>
-                      <span>Last seen: {formatUtcToLocal(alert.last_seen_utc)}</span>
+                    <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-3.5 py-2.5 text-xs text-emerald-100">
+                      <span className="font-semibold text-emerald-300">Recommended next step: </span>
+                      {copy.nextStep}
                     </div>
+
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 pt-1 font-mono text-[11px] tabular-nums text-zinc-500">
+                      <span>First seen: {formatUtcToLocal(alert.first_seen_utc)}</span>
+                      <span>Latest: {formatUtcToLocal(alert.last_seen_utc)}</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleEvidence(alert.alert_key)}
+                        className="inline-flex items-center gap-1 font-sans text-[11px] font-medium text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline"
+                      >
+                        {showTech ? <CaretUp size={12} /> : <CaretDown size={12} />}
+                        <span>{showTech ? "Hide technical evidence" : "Technical evidence"}</span>
+                      </button>
+                    </div>
+
+                    {showTech ? (
+                      <div className="rounded-xl border border-white/[0.06] bg-[#050505] p-3 font-mono text-[11px] text-zinc-400">
+                        <p className="text-zinc-500">Source: {copy.technicalTag}</p>
+                        <p className="mt-1 whitespace-pre-wrap text-zinc-300">{alert.message}</p>
+                      </div>
+                    ) : null}
                   </div>
 
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {upperStatus === "ACTIVE" ? (
-                      <HapticButton
-                        variant="secondary"
-                        disabled={isBusy}
-                        onClick={() => handleAcknowledge(alert.alert_key)}
-                        icon={<Check size={13} weight="regular" />}
-                      >
-                        Acknowledge
-                      </HapticButton>
+                      <>
+                        <HapticButton
+                          variant="secondary"
+                          disabled={isBusy}
+                          onClick={() => handleSnooze(alert.alert_key)}
+                          icon={<Clock size={14} weight="regular" />}
+                        >
+                          Snooze 24h
+                        </HapticButton>
+                        <HapticButton
+                          variant="secondary"
+                          disabled={isBusy}
+                          onClick={() => handleAcknowledge(alert.alert_key)}
+                          icon={<Check size={14} weight="regular" />}
+                        >
+                          Acknowledge
+                        </HapticButton>
+                      </>
                     ) : null}
                     {upperStatus !== "RESOLVED" ? (
                       <HapticButton
                         variant="primary"
                         disabled={isBusy}
                         onClick={() => handleResolve(alert.alert_key)}
-                        icon={<CheckCircle size={13} weight="regular" />}
+                        icon={<CheckCircle size={14} weight="regular" />}
                       >
-                        Resolve
+                        Mark Resolved
                       </HapticButton>
                     ) : null}
                   </div>

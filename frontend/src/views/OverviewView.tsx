@@ -24,6 +24,7 @@ import {
   formatUtcToLocal,
   getStatusTone,
 } from "../utils/format";
+import { getDriveDisplayName, getHumanHealthVerdict } from "../utils/plainEnglish";
 import { BezelCard } from "../components/ui/BezelCard";
 import { HapticButton } from "../components/ui/HapticButton";
 import {
@@ -73,6 +74,7 @@ export function OverviewView({
 }: OverviewViewProps) {
   const [discovering, setDiscovering] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [showWorkers, setShowWorkers] = useState(false);
   const [actionNotice, setActionNotice] = useState<{
     kind: "success" | "error";
     text: string;
@@ -137,13 +139,13 @@ export function OverviewView({
         <div>
           <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em] text-zinc-400">
             <Pulse size={12} weight="regular" className="text-emerald-400" />
-            Hardware Telemetry Cockpit
+            Drive Health Monitor
           </span>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight text-zinc-50 md:text-4xl">
-            Storage fleet overview
+            Your storage drives
           </h1>
           <p className="mt-1.5 max-w-[65ch] text-sm leading-relaxed text-zinc-400">
-            Continuous read-only monitoring for internal NVMe and external USB storage bridges.
+            Live health, temperature, and space monitoring for your internal and external drives.
           </p>
         </div>
 
@@ -221,8 +223,9 @@ export function OverviewView({
                 const smart = spotlightDrive.latest_smart;
                 const tempC = smart?.temperature_c ?? spotlightDrive.temperature_c ?? null;
                 const wearPct = smart?.wear_pct ?? spotlightDrive.wear_pct ?? null;
-                const smartStatus = smart?.query_status ?? spotlightDrive.smart_status ?? "NO SMART";
                 const status = health?.overall_status ?? (spotlightDrive.is_connected ? "UNKNOWN" : "OFFLINE");
+                const driveAlerts = activeAlerts.filter((a) => a.drive_letter === letter || a.hardware_uid === spotlightDrive.hardware_uid);
+                const verdict = getHumanHealthVerdict(status, driveAlerts, Boolean(spotlightDrive.is_connected));
                 const tone = getStatusTone(status);
                 const usedPct = vol?.used_pct ?? null;
 
@@ -241,43 +244,50 @@ export function OverviewView({
                           <div>
                             <div className="flex items-center gap-2">
                               <span className="text-[10px] font-medium uppercase tracking-[0.18em] text-zinc-500">
-                                Primary diagnostic spotlight
+                                {spotlightDrive.model || "Priority Drive"}
                               </span>
                             </div>
                             <h2 className="mt-0.5 text-xl font-semibold tracking-tight text-zinc-50">
-                              {spotlightDrive.friendly_name || spotlightDrive.model || "Storage Device"}
+                              {getDriveDisplayName(spotlightDrive, volumes)}
                             </h2>
                           </div>
                         </div>
-                        <StatusBadge status={status} pulse={Boolean(spotlightDrive.is_connected)} />
+                        <StatusBadge status={verdict.label} pulse={Boolean(spotlightDrive.is_connected)} />
                       </div>
 
-                      <p className="mt-4 text-sm leading-relaxed text-zinc-400">
-                        {health?.headline_reason ??
-                          "Evaluating storage reliability, SMART counters, and communication stability."}
+                      <p className="mt-4 text-sm leading-relaxed text-zinc-300">
+                        {verdict.summary}
                       </p>
+                      {verdict.actionHint ? (
+                        <div className="mt-3 rounded-xl border border-amber-500/20 bg-amber-500/[0.07] px-3.5 py-2.5 text-xs text-amber-100">
+                          <span className="font-semibold text-amber-300">What to do next: </span>
+                          {verdict.actionHint}
+                        </div>
+                      ) : null}
 
-                      {/* Key Telemetry Metrics */}
+                      {/* Key Telemetry Metrics (only show exposed metrics) */}
                       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
                         <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
-                          <span className="text-[11px] text-zinc-500">Connection</span>
+                          <span className="text-[11px] text-zinc-500">Status</span>
                           <p className="mt-1 font-mono text-sm font-medium tabular-nums text-zinc-100">
-                            {spotlightDrive.is_connected ? "ONLINE" : "DISCONNECTED"}
+                            {spotlightDrive.is_connected ? "Connected" : "Unplugged"}
                           </p>
                           <span className="font-mono text-[10px] text-zinc-500">
-                            {spotlightDrive.bus_type || "N/A"}
+                            {spotlightDrive.bus_type || "Storage"}
                           </span>
                         </div>
-                        <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
-                          <span className="text-[11px] text-zinc-500">Temperature</span>
-                          <p className="mt-1 flex items-center gap-1.5 font-mono text-sm font-medium tabular-nums text-zinc-100">
-                            <ThermometerSimple size={14} weight="regular" className="text-zinc-400" />
-                            {formatMetric(tempC, " C", 0)}
-                          </p>
-                          <span className="font-mono text-[10px] text-zinc-500">
-                            {smartStatus}
-                          </span>
-                        </div>
+                        {tempC !== null ? (
+                          <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
+                            <span className="text-[11px] text-zinc-500">Temperature</span>
+                            <p className="mt-1 flex items-center gap-1.5 font-mono text-sm font-medium tabular-nums text-zinc-100">
+                              <ThermometerSimple size={14} weight="regular" className="text-zinc-400" />
+                              {formatMetric(tempC, " C", 0)}
+                            </p>
+                            <span className="font-mono text-[10px] text-zinc-500">
+                              Live sensor
+                            </span>
+                          </div>
+                        ) : null}
                         <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
                           <span className="text-[11px] text-zinc-500">Free Space</span>
                           <p className="mt-1 font-mono text-sm font-medium tabular-nums text-zinc-100">
@@ -287,15 +297,17 @@ export function OverviewView({
                             of {formatBytes(vol?.total_bytes ?? spotlightDrive.size_bytes)}
                           </span>
                         </div>
-                        <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
-                          <span className="text-[11px] text-zinc-500">Wear Level</span>
-                          <p className="mt-1 font-mono text-sm font-medium tabular-nums text-zinc-100">
-                            {formatMetric(wearPct, "%", 0)}
-                          </p>
-                          <span className="font-mono text-[10px] text-zinc-500">
-                            UID {spotlightDrive.uid_confidence}
-                          </span>
-                        </div>
+                        {wearPct !== null ? (
+                          <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
+                            <span className="text-[11px] text-zinc-500">SSD Health</span>
+                            <p className="mt-1 font-mono text-sm font-medium tabular-nums text-zinc-100">
+                              {Math.max(0, 100 - wearPct).toFixed(0)}%
+                            </p>
+                            <span className="font-mono text-[10px] text-zinc-500">
+                              {formatMetric(wearPct, "% wear", 0)}
+                            </span>
+                          </div>
+                        ) : null}
                       </div>
 
                       {/* Capacity Bar */}
@@ -357,16 +369,11 @@ export function OverviewView({
                       </div>
                       <div className="min-w-0">
                         <h3 className="truncate text-sm font-semibold text-zinc-100">
-                          {drive.friendly_name || drive.model || "Storage Device"}
+                          {getDriveDisplayName(drive, volumes)}
                         </h3>
                         <p className="flex items-center gap-1.5 font-mono text-[11px] text-zinc-500">
                           {drive.bus_type === "USB" ? <Usb size={12} weight="regular" /> : <HardDrive size={12} weight="regular" />}
-                          <span>{drive.bus_type || "Unknown Bus"}</span>
-                          {drive.usb_vid && drive.usb_pid ? (
-                            <span>
-                              · {drive.usb_vid}:{drive.usb_pid}
-                            </span>
-                          ) : null}
+                          <span>{drive.model || drive.bus_type || "Storage"}</span>
                         </p>
                       </div>
                     </div>
@@ -431,54 +438,65 @@ export function OverviewView({
         </div>
       )}
 
-      {/* Live Worker Heartbeat Strip */}
-      <BezelCard innerClassName="p-5 md:p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-semibold text-zinc-100">Background monitoring workers</h2>
-            <p className="text-xs text-zinc-500">
-              Exception-isolated daemon threads running independently of browser sessions.
-            </p>
+      {/* Compact Protection Status Strip (Technical workers collapsed by default) */}
+      <BezelCard innerClassName="p-4 md:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse-soft" />
+            <div>
+              <h2 className="text-xs font-semibold text-zinc-100">
+                Continuous read-only protection active
+              </h2>
+              <p className="text-[11px] text-zinc-500">
+                All monitoring data and reports are stored safely on C: — never written to E: or F:.
+              </p>
+            </div>
           </div>
-          <span className="font-mono text-xs tabular-nums text-zinc-400">
-            {workers.filter((w) => w.running).length} active
-          </span>
+          <button
+            type="button"
+            onClick={() => setShowWorkers((v) => !v)}
+            className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] font-medium text-zinc-300 transition hover:bg-white/[0.07]"
+          >
+            {showWorkers ? "Hide technical status" : "Technical status"}
+          </button>
         </div>
 
-        {workers.length === 0 ? (
-          <p className="text-xs text-zinc-500">Worker telemetry unavailable.</p>
-        ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {workers.map((w) => (
-              <div
-                key={w.name}
-                className="flex flex-col justify-between rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-medium text-zinc-200">{w.name}</span>
-                  <span
-                    className={`h-2 w-2 rounded-full ${
-                      w.last_error
-                        ? "bg-amber-400"
-                        : w.running
-                          ? "bg-emerald-400 animate-pulse-soft"
-                          : "bg-rose-400"
-                    }`}
-                  />
+        {showWorkers ? (
+          workers.length === 0 ? (
+            <p className="mt-4 text-xs text-zinc-500">Worker telemetry unavailable.</p>
+          ) : (
+            <div className="mt-4 grid grid-cols-1 gap-3 border-t border-white/[0.06] pt-4 sm:grid-cols-2 lg:grid-cols-4">
+              {workers.map((w) => (
+                <div
+                  key={w.name}
+                  className="flex flex-col justify-between rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs font-medium text-zinc-200">{w.name}</span>
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        w.last_error
+                          ? "bg-amber-400"
+                          : w.running
+                            ? "bg-emerald-400 animate-pulse-soft"
+                            : "bg-rose-400"
+                      }`}
+                    />
+                  </div>
+                  <div className="mt-2 flex items-center justify-between font-mono text-[11px] tabular-nums text-zinc-500">
+                    <span>Every {w.interval_sec}s</span>
+                    <span>OK {formatShortTime(w.last_success_utc)}</span>
+                  </div>
+                  {w.last_error ? (
+                    <p className="mt-1.5 truncate font-mono text-[10px] text-amber-400" title={w.last_error}>
+                      Err ({w.error_count}): {w.last_error}
+                    </p>
+                  ) : null}
                 </div>
-                <div className="mt-2 flex items-center justify-between font-mono text-[11px] tabular-nums text-zinc-500">
-                  <span>Every {w.interval_sec}s</span>
-                  <span>OK {formatShortTime(w.last_success_utc)}</span>
-                </div>
-                {w.last_error ? (
-                  <p className="mt-1.5 truncate font-mono text-[10px] text-amber-400" title={w.last_error}>
-                    Err ({w.error_count}): {w.last_error}
-                  </p>
-                ) : null}
-              </div>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          )
+        ) : null}
       </BezelCard>
     </section>
   );

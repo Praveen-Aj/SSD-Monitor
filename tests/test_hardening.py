@@ -380,6 +380,23 @@ class TestMilestone2Hardening(unittest.TestCase):
             self.assertEqual(client.get("/api/v1/events?page_size=9999").status_code, 422)
             self.assertEqual(client.get("/api/v1/events?sort_by=invalid_col").status_code, 422)
 
+            # Snooze 404 on unknown key, 200 on valid key
+            self.assertEqual(client.post("/api/v1/alerts/MISSING_KEY/snooze").status_code, 404)
+            state = app.state.monitor_state
+            state.db.upsert_alert(
+                {
+                    "alert_key": "TEST:SNOOZE:1",
+                    "category": "EVENT",
+                    "severity": "WARNING",
+                    "title": "disk Event 51",
+                    "message": "Paging error",
+                    "drive_letter": "E",
+                }
+            )
+            snz = client.post("/api/v1/alerts/TEST:SNOOZE:1/snooze?hours=24")
+            self.assertEqual(snz.status_code, 200)
+            self.assertEqual(snz.json()["status"], "ACKNOWLEDGED")
+
 
 if __name__ == "__main__":
     unittest.main()

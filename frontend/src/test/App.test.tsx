@@ -332,6 +332,7 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     });
 
     vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "#/");
   });
 
   afterEach(() => {
@@ -342,11 +343,11 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     const { container } = render(<App />);
     expect(container.querySelector(".animate-pulse")).toBeInTheDocument();
 
-    expect(await screen.findByText("Foxin FX 512 Pro")).toBeInTheDocument();
-    expect(screen.getByText("Primary diagnostic spotlight")).toBeInTheDocument();
-    expect(screen.getByText("Samsung NVMe SSD 980")).toBeInTheDocument();
-    expect(screen.getByText("Cablet USB 3.0")).toBeInTheDocument();
-    expect(screen.getAllByText("N/A").length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByText("FOXIN (E:)")).toBeInTheDocument();
+    expect(screen.getByText("Monitoring Active")).toBeInTheDocument();
+    expect(screen.getByText("Samsung NVMe SSD 980 (C:)")).toBeInTheDocument();
+    expect(screen.getByText("Cablet USB 3.0 (F:)")).toBeInTheDocument();
+    expect(screen.queryByText("Primary diagnostic spotlight")).not.toBeInTheDocument();
   });
 
   it("renders inline error banner when API fails and composed empty state when no drives exist", async () => {
@@ -370,18 +371,20 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
 
   it("supports Diagnostics, Event Explorer filtering/pagination/drawer, Alerts ack/resolve, and Reports & Settings", async () => {
     render(<App />);
-    await screen.findByText("Foxin FX 512 Pro");
+    await screen.findByText("FOXIN (E:)");
 
-    // 2. Drive Diagnostics (select E: spotlight drive)
+    // 2. Drive Health (select E: spotlight drive + toggle Technical & hardware IDs)
     fireEvent.click(screen.getByRole("button", { name: "Inspect diagnostics" }));
     expect(await screen.findByText("5-dimension explainable health breakdown")).toBeInTheDocument();
     expect(await screen.findByText(/SMART query returned NOT AVAILABLE/)).toBeInTheDocument();
     expect(screen.getByText(/USB bridge firmware blocks SCSI ATA Pass-Through/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Technical & hardware IDs" }));
+    expect(await screen.findByText(/Hardware UID/i)).toBeInTheDocument();
 
-    // 3. Event Explorer (filter + pagination + evidence drawer)
-    fireEvent.click(screen.getByRole("button", { name: "Events" }));
-    expect(await screen.findByText("UASPStor")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("UASPStor"));
+    // 3. Activity Log (filter + pagination + evidence drawer)
+    fireEvent.click(screen.getByRole("button", { name: "Activity Log" }));
+    expect(await screen.findByText("UASPStor · 129")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("UASPStor · 129"));
     expect(await screen.findByText(/RecordId #5001/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
@@ -390,9 +393,10 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     fireEvent.change(screen.getByLabelText("Drive letter"), { target: { value: "C" } });
     expect(await screen.findByText("No matching storage events")).toBeInTheDocument();
 
-    // 4. Incidents & Alerts (acknowledge -> resolve)
-    fireEvent.click(screen.getByRole("button", { name: /Incidents/i }));
-    expect(await screen.findByText("UASPStor reset detected on E:")).toBeInTheDocument();
+    // 4. Alerts (plain-English card + Recommended next step + acknowledge -> resolve)
+    fireEvent.click(screen.getByRole("button", { name: /Alerts/i }));
+    expect(await screen.findByText(/USB storage bridge reset/i)).toBeInTheDocument();
+    expect(screen.getByText(/Recommended next step:/i)).toBeInTheDocument();
     expect(screen.getByText("4x occurrences")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Acknowledge" }));
@@ -404,8 +408,8 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: /ACKNOWLEDGED/i }));
-    expect(await screen.findByText("UASPStor reset detected on E:")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Resolve" }));
+    expect(await screen.findByText(/USB storage bridge reset/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mark Resolved" }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         "/api/v1/alerts/uaspstor%3A129%3AE/resolve",
@@ -413,8 +417,8 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
       );
     });
 
-    // 5. Reports & Settings
-    fireEvent.click(screen.getByRole("button", { name: "Reports & Settings" }));
+    // 5. Settings & Reports
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(await screen.findByText("ssd_daily_report_2026-11-28.csv")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Generate CSV \+ HTML/i }));
     expect(await screen.findByText("Generated BOTH report successfully.")).toBeInTheDocument();
@@ -425,10 +429,10 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
 
   it("supports Event Explorer sort/search/validation and unwraps SettingsUpdateResponse", async () => {
     render(<App />);
-    await screen.findByText("Foxin FX 512 Pro");
+    await screen.findByText("FOXIN (E:)");
 
-    fireEvent.click(screen.getByRole("button", { name: "Events" }));
-    await screen.findByText("UASPStor");
+    fireEvent.click(screen.getByRole("button", { name: "Activity Log" }));
+    await screen.findByText("UASPStor · 129");
 
     fireEvent.change(screen.getByLabelText("Message / correlation search"), {
       target: { value: "RaidPort4" },
@@ -451,13 +455,15 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     expect(await screen.findByText("Event ID must be a numeric identifier (e.g. 129, 51, 153).")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
-    expect(await screen.findByText("UASPStor")).toBeInTheDocument();
+    expect(await screen.findByText("UASPStor · 129")).toBeInTheDocument();
 
-    // Verify SettingsReportsView keeps form intact after PUT /api/v1/settings returning { ok, settings }
-    fireEvent.click(screen.getByRole("button", { name: "Reports & Settings" }));
+    // Verify SettingsReportsView keeps Monitoring Pace presets & Advanced diagnostics intact after PUT
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByText("Monitoring configuration");
+    fireEvent.click(screen.getByRole("button", { name: "System & database diagnostics" }));
+    expect(await screen.findByText("WAL OK")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Save configuration" }));
     expect(await screen.findByText("Settings validated and saved to config.json.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Availability")).toBeInTheDocument();
+    expect(screen.getByLabelText("Availability (s)")).toBeInTheDocument();
   });
 });

@@ -6,6 +6,7 @@ detects port conflicts, handles stale PID files, and cleans up partial startup f
 #>
 param(
     [switch]$Dev,
+    [switch]$App,
     [int]$HealthTimeoutSec = 20
 )
 
@@ -135,7 +136,7 @@ try {
             Write-Warning "frontend/dist/index.html not found. API will run on http://127.0.0.1:$BackendPort; build frontend or pass -Dev for Vite UI."
         }
         Write-Host "Starting SSD-Monitor in PRODUCTION mode..." -ForegroundColor Cyan
-        $backendArgs = @("main.py", "--web", "--host", "127.0.0.1", "--port", "$BackendPort")
+        $backendArgs = @("main.py", "--web", "--tray", "--host", "127.0.0.1", "--port", "$BackendPort")
         $backendProc = Start-Process -FilePath $PythonExe -ArgumentList $backendArgs -WorkingDirectory $RootDir -PassThru -WindowStyle Hidden
     }
 
@@ -170,6 +171,15 @@ try {
         Write-Host "Frontend Vite dev server running (PID $($frontendProc.Id)) on http://127.0.0.1:$FrontendPort" -ForegroundColor Green
     }
     Write-Host "SSD-Monitor backend healthy (PID $($backendProc.Id)) at http://127.0.0.1:$BackendPort" -ForegroundColor Green
+    if ($App) {
+        $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+        if (-not (Test-Path $edge)) { $edge = "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe" }
+        if (Test-Path $edge) {
+            Start-Process -FilePath $edge -ArgumentList @("--app=http://127.0.0.1:$BackendPort", "--window-size=1360,860") | Out-Null
+        } else {
+            Start-Process "http://127.0.0.1:$BackendPort" | Out-Null
+        }
+    }
     exit 0
 } catch {
     Write-Host "Startup failed: $($_.Exception.Message)" -ForegroundColor Red

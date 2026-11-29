@@ -230,6 +230,13 @@ export const apiClient = {
     );
   },
 
+  async snoozeAlert(alertKey: string, hours = 24): Promise<AlertItem> {
+    return requestJson<AlertItem>(
+      `/api/v1/alerts/${encodeURIComponent(alertKey)}/snooze?hours=${hours}`,
+      { method: "POST" },
+    );
+  },
+
   async getReports(): Promise<ReportFile[]> {
     const data = await requestJson<unknown>("/api/v1/reports");
     return unwrapList<ReportFile>(data, ["reports", "items", "files"]);

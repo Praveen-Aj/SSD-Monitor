@@ -20,6 +20,7 @@ from core.report_generator import ReportGenerator
 from services.monitoring_service import MonitoringService
 from services.notification_service import NotificationService
 from services.scheduler import SchedulerService
+from services.tray_service import WindowsTrayIcon, open_app_window
 from utils.helpers import SingleInstanceLock
 from utils.logger import get_logger, log_essential_error, setup_logging
 
@@ -149,6 +150,8 @@ def main(argv: list[str] | None = None) -> int:
     mode_group.add_argument("--report-now", action="store_true", help="Generate CSV and HTML reports now and exit")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host for web mode (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8000, help="Bind port for web mode (default: 8000)")
+    parser.add_argument("--app", action="store_true", help="Open dedicated frameless browser app window on startup")
+    parser.add_argument("--tray", action="store_true", help="Show Windows system tray icon in web mode")
     args = parser.parse_args(argv)
 
     config = load_config(CONFIG_PATH)
@@ -184,6 +187,13 @@ def main(argv: list[str] | None = None) -> int:
         return run_headless(config, db, lock)
 
     # Default: launch FastAPI + Uvicorn (serving built frontend/dist when present)
+    url = f"http://{args.host}:{args.port}"
+    tray: WindowsTrayIcon | None = None
+    if args.tray:
+        tray = WindowsTrayIcon(url=url)
+        tray.start()
+    if args.app:
+        threading.Timer(1.2, lambda: open_app_window(url)).start()
     try:
         uvicorn.run("backend.app:app", host=args.host, port=args.port, log_level="info")
         return 0
@@ -191,6 +201,8 @@ def main(argv: list[str] | None = None) -> int:
         log_essential_error("Failed to start SSD-Monitor web server: %s", exc, exc_info=True)
         return 1
     finally:
+        if tray is not None:
+            tray.stop()
         lock.release()
 
 
