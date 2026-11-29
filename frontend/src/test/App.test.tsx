@@ -332,6 +332,7 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     });
 
     vi.stubGlobal("fetch", fetchMock);
+    window.history.replaceState(null, "", "#/");
   });
 
   afterEach(() => {

@@ -14,8 +14,36 @@ import { EventExplorerView } from "./views/EventExplorerView";
 import { AlertsView } from "./views/AlertsView";
 import { SettingsReportsView } from "./views/SettingsReportsView";
 
+const VALID_ROUTES: NavRoute[] = ["overview", "diagnostics", "events", "alerts", "settings"];
+
+function getRouteFromHash(): NavRoute {
+  if (typeof window === "undefined") return "overview";
+  const raw = window.location.hash.replace(/^#\/?/, "").toLowerCase();
+  return VALID_ROUTES.includes(raw as NavRoute) ? (raw as NavRoute) : "overview";
+}
+
 export function App() {
-  const [route, setRoute] = useState<NavRoute>("overview");
+  const [route, setRouteState] = useState<NavRoute>(() => getRouteFromHash());
+
+  const setRoute = useCallback((next: NavRoute) => {
+    setRouteState(next);
+    if (typeof window !== "undefined") {
+      const targetHash = `#/${next}`;
+      if (window.location.hash !== targetHash) {
+        window.history.pushState(null, "", targetHash);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => setRouteState(getRouteFromHash());
+    window.addEventListener("hashchange", onHashChange);
+    window.addEventListener("popstate", onHashChange);
+    return () => {
+      window.removeEventListener("hashchange", onHashChange);
+      window.removeEventListener("popstate", onHashChange);
+    };
+  }, []);
   const [selectedDriveUid, setSelectedDriveUid] = useState<string | null>(null);
   const [drives, setDrives] = useState<DriveDevice[]>([]);
   const [volumes, setVolumes] = useState<VolumeInfo[]>([]);
