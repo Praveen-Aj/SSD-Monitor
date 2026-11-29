@@ -7,7 +7,13 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend.deps import AppState, get_app_state
-from backend.schemas import DriveDetailResponse, DriveSummary, HealthReportModel, VolumeItem
+from backend.schemas import (
+    DriveDetailResponse,
+    DriveSummary,
+    HealthReportModel,
+    SmartSnapshotItem,
+    VolumeItem,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["drives"])
 
@@ -107,6 +113,7 @@ def list_drives(state: AppState = Depends(get_app_state)) -> list[DriveSummary]:
                 temperature_c=smart.get("temperature_c"),
                 wear_pct=smart.get("wear_pct"),
                 smart_status=smart.get("query_status"),
+                latest_smart=SmartSnapshotItem(**smart) if smart else None,
                 latest_error=latest_err,
             )
         )

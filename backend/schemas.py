@@ -182,6 +182,7 @@ class DriveSummary(BaseModel):
     temperature_c: float | None = None
     wear_pct: float | None = None
     smart_status: str | None = None
+    latest_smart: SmartSnapshotItem | None = None
     latest_error: str | None = None
 
 

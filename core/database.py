@@ -410,6 +410,35 @@ class DatabaseManager:
             self._conn.commit()
             return cur.rowcount > 0
 
+    def resolve_benign_ntfs98_alerts(self) -> list[str]:
+        """Safely and auditably resolve historical false-positive NTFS Event 98 healthy alerts.
+
+        Never deletes any windows_events or genuine alerts.
+        """
+        now = utc_now_iso()
+        resolved_keys: list[str] = []
+        audit_note = " [AUTO-RESOLVED: Benign NTFS Event 98 volume healthy report]"
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT id, alert_key, message FROM alerts
+                WHERE status IN ('ACTIVE', 'ACKNOWLEDGED')
+                  AND (alert_key LIKE '%:EVENT:%:98' OR title LIKE '%Event 98%')
+                  AND (LOWER(message) LIKE '%is healthy%' OR LOWER(message) LIKE '%no action is needed%')
+                """
+            ).fetchall()
+            for r in rows:
+                msg = str(r["message"] or "")
+                new_msg = msg if audit_note in msg else f"{msg}{audit_note}"
+                self._conn.execute(
+                    "UPDATE alerts SET status = 'RESOLVED', resolved_utc = ?, message = ? WHERE id = ?",
+                    (now, new_msg, r["id"]),
+                )
+                resolved_keys.append(str(r["alert_key"]))
+            if resolved_keys:
+                self._conn.commit()
+        return resolved_keys
+
     def get_watermark(self, provider: str) -> int | None:
         """Return the last processed RecordId for a Windows event provider, or None."""
         with self._lock:
@@ -584,6 +613,35 @@ class DatabaseManager:
             self._conn.commit()
             return cur.rowcount > 0
 
+    def resolve_benign_ntfs98_alerts(self) -> list[str]:
+        """Safely and auditably resolve historical false-positive NTFS Event 98 healthy alerts.
+
+        Never deletes any windows_events or genuine alerts.
+        """
+        now = utc_now_iso()
+        resolved_keys: list[str] = []
+        audit_note = " [AUTO-RESOLVED: Benign NTFS Event 98 volume healthy report]"
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT id, alert_key, message FROM alerts
+                WHERE status IN ('ACTIVE', 'ACKNOWLEDGED')
+                  AND (alert_key LIKE '%:EVENT:%:98' OR title LIKE '%Event 98%')
+                  AND (LOWER(message) LIKE '%is healthy%' OR LOWER(message) LIKE '%no action is needed%')
+                """
+            ).fetchall()
+            for r in rows:
+                msg = str(r["message"] or "")
+                new_msg = msg if audit_note in msg else f"{msg}{audit_note}"
+                self._conn.execute(
+                    "UPDATE alerts SET status = 'RESOLVED', resolved_utc = ?, message = ? WHERE id = ?",
+                    (now, new_msg, r["id"]),
+                )
+                resolved_keys.append(str(r["alert_key"]))
+            if resolved_keys:
+                self._conn.commit()
+        return resolved_keys
+
     def resolve_alert(self, alert_identifier: int | str) -> bool:
         """Mark an alert (by numeric id or alert_key) as RESOLVED."""
         now = utc_now_iso()
@@ -600,6 +658,35 @@ class DatabaseManager:
                 )
             self._conn.commit()
             return cur.rowcount > 0
+
+    def resolve_benign_ntfs98_alerts(self) -> list[str]:
+        """Safely and auditably resolve historical false-positive NTFS Event 98 healthy alerts.
+
+        Never deletes any windows_events or genuine alerts.
+        """
+        now = utc_now_iso()
+        resolved_keys: list[str] = []
+        audit_note = " [AUTO-RESOLVED: Benign NTFS Event 98 volume healthy report]"
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT id, alert_key, message FROM alerts
+                WHERE status IN ('ACTIVE', 'ACKNOWLEDGED')
+                  AND (alert_key LIKE '%:EVENT:%:98' OR title LIKE '%Event 98%')
+                  AND (LOWER(message) LIKE '%is healthy%' OR LOWER(message) LIKE '%no action is needed%')
+                """
+            ).fetchall()
+            for r in rows:
+                msg = str(r["message"] or "")
+                new_msg = msg if audit_note in msg else f"{msg}{audit_note}"
+                self._conn.execute(
+                    "UPDATE alerts SET status = 'RESOLVED', resolved_utc = ?, message = ? WHERE id = ?",
+                    (now, new_msg, r["id"]),
+                )
+                resolved_keys.append(str(r["alert_key"]))
+            if resolved_keys:
+                self._conn.commit()
+        return resolved_keys
 
     def get_devices(self, connected_only: bool = False) -> list[dict[str, Any]]:
         """Return all tracked physical devices."""

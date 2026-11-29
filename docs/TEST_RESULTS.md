@@ -76,3 +76,11 @@ On this Windows 11 host:
 
 ### Known Limitations
 - **Browser Screenshots**: Chrome DevTools remote debugging (`DevToolsActivePort`) is not enabled on this host, so automated Chrome screenshots could not be captured by the browser automation agent. Production static serving (`http://127.0.0.1:8000/`) and all `/api/v1/*` endpoints were verified live against the running server.
+
+### Final Regression & Chrome Verification (2026-11-29)
+- **Backend & Regression (`python -m pytest -v`)**: **41 passed in 49.70s** (includes `test_overview_temperature_consistency_and_auditable_ntfs98_resolution` verifying Overview/Diagnostics temperature parity and idempotent auditable resolution of benign NTFS Event 98 alerts).
+- **Frontend (`frontend/`)**: `npm run typecheck` (exit 0), `npm test` (**4 passed** in `9.71s`), `npm run build` (`✓ built in 7.51s`).
+- **Live Chrome Verification (`1440x900` & `768x900`)**:
+  - Temperatures match across Overview and Drive Diagnostics (`C: 43°C`, `E: 39°C`, `F: 31°C`).
+  - All 3 historical benign `Microsoft-Windows-Ntfs Event 98` alerts safely moved to `RESOLVED` with `[AUTO-RESOLVED: Benign NTFS Event 98 volume healthy report]`; `8` genuine alerts remain `ACTIVE`.
+  - Zero application console or network errors; 8 screenshots saved in `docs/screenshots/` and indexed in `docs/screenshots/README.md`.

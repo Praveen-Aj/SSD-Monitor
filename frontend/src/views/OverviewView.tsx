@@ -217,6 +217,9 @@ export function OverviewView({
                 const vol = getPrimaryVolume(spotlightDrive, volumes);
                 const health = spotlightDrive.health ?? healthMap[spotlightDrive.hardware_uid];
                 const smart = spotlightDrive.latest_smart;
+                const tempC = smart?.temperature_c ?? spotlightDrive.temperature_c ?? null;
+                const wearPct = smart?.wear_pct ?? spotlightDrive.wear_pct ?? null;
+                const smartStatus = smart?.query_status ?? spotlightDrive.smart_status ?? "NO SMART";
                 const status = health?.overall_status ?? (spotlightDrive.is_connected ? "UNKNOWN" : "OFFLINE");
                 const tone = getStatusTone(status);
                 const usedPct = vol?.used_pct ?? null;
@@ -267,10 +270,10 @@ export function OverviewView({
                           <span className="text-[11px] text-zinc-500">Temperature</span>
                           <p className="mt-1 flex items-center gap-1.5 font-mono text-sm font-medium tabular-nums text-zinc-100">
                             <ThermometerSimple size={14} weight="regular" className="text-zinc-400" />
-                            {formatMetric(smart?.temperature_c, " C", 0)}
+                            {formatMetric(tempC, " C", 0)}
                           </p>
                           <span className="font-mono text-[10px] text-zinc-500">
-                            {smart?.query_status ?? "NO SMART"}
+                            {smartStatus}
                           </span>
                         </div>
                         <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
@@ -285,7 +288,7 @@ export function OverviewView({
                         <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
                           <span className="text-[11px] text-zinc-500">Wear Level</span>
                           <p className="mt-1 font-mono text-sm font-medium tabular-nums text-zinc-100">
-                            {formatMetric(smart?.wear_pct, "%", 0)}
+                            {formatMetric(wearPct, "%", 0)}
                           </p>
                           <span className="font-mono text-[10px] text-zinc-500">
                             UID {spotlightDrive.uid_confidence}
@@ -376,7 +379,7 @@ export function OverviewView({
                     <div>
                       <span className="block font-sans text-[10px] text-zinc-500">Temp</span>
                       <span className="text-zinc-200">
-                        {formatMetric(smart?.temperature_c, " C", 0)}
+                        {formatMetric(smart?.temperature_c ?? drive.temperature_c, " C", 0)}
                       </span>
                     </div>
                     <div>

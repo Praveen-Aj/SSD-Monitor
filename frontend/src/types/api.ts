@@ -31,6 +31,9 @@ export interface DriveDevice {
   first_seen_utc: string;
   last_seen_utc: string;
   drive_letter?: string | null;
+  temperature_c?: number | null;
+  wear_pct?: number | null;
+  smart_status?: string | null;
   volumes?: VolumeInfo[];
   latest_smart?: SmartSnapshot | null;
   latest_snapshot?: MonitoringSnapshot | null;

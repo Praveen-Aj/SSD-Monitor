@@ -269,6 +269,88 @@ class TestMilestone2Hardening(unittest.TestCase):
             )
             self.assertIsNone(sev_healthy)
 
+    def test_overview_temperature_consistency_and_auditable_ntfs98_resolution(self) -> None:
+        app = create_app(
+            config_path=self.cfg_path,
+            db_path=self.db_path,
+            base_dir=self.base,
+            start_services=False,
+        )
+        with TestClient(app) as client:
+            state = app.state.monitor_state
+            uid_e = "PNP:FOXIN-E"
+            uid_f = "SERIAL:F-NO-TEMP"
+            state.db.upsert_device(
+                {"hardware_uid": uid_e, "uid_confidence": "MEDIUM", "model": "Cablet USB 3.1", "is_connected": True}
+            )
+            state.db.upsert_device(
+                {"hardware_uid": uid_f, "uid_confidence": "HIGH", "model": "cablet USB 3.0", "is_connected": True}
+            )
+            state.db.insert_smart_snapshot(
+                {
+                    "timestamp_utc": "2026-11-29T00:00:00Z",
+                    "hardware_uid": uid_e,
+                    "query_status": "AVAILABLE",
+                    "temperature_c": 41.0,
+                    "wear_pct": 0.0,
+                }
+            )
+            state.db.insert_smart_snapshot(
+                {
+                    "timestamp_utc": "2026-11-29T00:00:00Z",
+                    "hardware_uid": uid_f,
+                    "query_status": "NOT AVAILABLE",
+                    "temperature_c": None,
+                    "wear_pct": None,
+                }
+            )
+
+            drives_res = client.get("/api/v1/drives")
+            self.assertEqual(drives_res.status_code, 200)
+            by_uid = {d["hardware_uid"]: d for d in drives_res.json()}
+            self.assertEqual(by_uid[uid_e]["temperature_c"], 41.0)
+            self.assertEqual(by_uid[uid_e]["latest_smart"]["temperature_c"], 41.0)
+            self.assertIsNone(by_uid[uid_f]["temperature_c"])
+            self.assertIsNone(by_uid[uid_f]["latest_smart"]["temperature_c"])
+
+            # Verify detail endpoint matches Overview temperature
+            detail_e = client.get(f"/api/v1/drives/{uid_e}").json()
+            self.assertEqual(detail_e["smart"]["temperature_c"], by_uid[uid_e]["temperature_c"])
+
+            # Verify auditable historical NTFS 98 resolution preserves genuine alerts & events
+            state.db.upsert_alert(
+                {
+                    "alert_key": f"{uid_e}:EVENT:Microsoft-Windows-Ntfs:98",
+                    "category": "EVENT",
+                    "severity": "CRITICAL",
+                    "title": "Microsoft-Windows-Ntfs Event 98",
+                    "message": "Microsoft-Windows-Ntfs Event ID 98 (CONFIRMED): Volume E: is healthy.  No action is needed.",
+                    "hardware_uid": uid_e,
+                    "drive_letter": "E",
+                }
+            )
+            state.db.upsert_alert(
+                {
+                    "alert_key": f"{uid_e}:EVENT:UASPStor:129",
+                    "category": "EVENT",
+                    "severity": "DEGRADED",
+                    "title": "UASPStor Event 129",
+                    "message": "Reset to device was issued.",
+                    "hardware_uid": uid_e,
+                    "drive_letter": "E",
+                }
+            )
+
+            resolved = state.db.resolve_benign_ntfs98_alerts()
+            self.assertEqual(resolved, [f"{uid_e}:EVENT:Microsoft-Windows-Ntfs:98"])
+            # Idempotent on second call
+            self.assertEqual(state.db.resolve_benign_ntfs98_alerts(), [])
+
+            alerts = {a["alert_key"]: a for a in state.db.get_alerts()}
+            self.assertEqual(alerts[f"{uid_e}:EVENT:Microsoft-Windows-Ntfs:98"]["status"], "RESOLVED")
+            self.assertIn("AUTO-RESOLVED", alerts[f"{uid_e}:EVENT:Microsoft-Windows-Ntfs:98"]["message"])
+            self.assertEqual(alerts[f"{uid_e}:EVENT:UASPStor:129"]["status"], "ACTIVE")
+
 
 if __name__ == "__main__":
     unittest.main()
