@@ -15,6 +15,7 @@ import type {
   VolumeInfo,
 } from "../types/api";
 import { formatBytes, formatMetric, formatUtcToLocal } from "../utils/format";
+import { getDriveDisplayName } from "../utils/plainEnglish";
 import { BezelCard } from "../components/ui/BezelCard";
 import {
   EmptyState,
@@ -48,6 +49,7 @@ export function DriveDiagnosticsView({
   const [capHistory, setCapHistory] = useState<MonitoringSnapshot[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showTechnical, setShowTechnical] = useState(false);
 
   useEffect(() => {
     if (!activeUid) return;
@@ -102,10 +104,10 @@ export function DriveDiagnosticsView({
         <div>
           <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em] text-zinc-400">
             <Cpu size={12} weight="regular" className="text-emerald-400" />
-            Drive Diagnostics
+            Drive Health
           </span>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight text-zinc-50">
-            {baseDrive?.friendly_name || baseDrive?.model || "Physical Drive"}
+            {baseDrive ? getDriveDisplayName(baseDrive, driveVolumes) : "Physical Drive"}
           </h1>
         </div>
 
@@ -145,32 +147,18 @@ export function DriveDiagnosticsView({
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <BezelCard className="lg:col-span-5" innerClassName="p-6">
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-zinc-100">Physical & PnP identity</h2>
+                <h2 className="text-sm font-semibold text-zinc-100">Drive summary</h2>
                 <StatusBadge status={health?.overall_status ?? "UNKNOWN"} />
               </div>
 
               <dl className="space-y-3 text-xs">
                 {[
-                  ["Hardware UID", baseDrive.hardware_uid],
-                  ["UID Confidence", baseDrive.uid_confidence],
-                  ["Serial Number", baseDrive.serial_number || "N/A"],
-                  ["Bus / Media", `${baseDrive.bus_type || "N/A"} / ${baseDrive.media_type || "N/A"}`],
-                  ["Disk Number", baseDrive.disk_number !== null ? String(baseDrive.disk_number) : "N/A"],
+                  ["Model", baseDrive.model || baseDrive.friendly_name || "Storage Drive"],
                   ["Capacity", formatBytes(baseDrive.size_bytes, 2)],
-                  ["PnP Device ID", baseDrive.pnp_device_id || "N/A"],
-                  [
-                    "USB VID / PID",
-                    baseDrive.usb_vid || baseDrive.usb_pid
-                      ? `${baseDrive.usb_vid ?? "N/A"} : ${baseDrive.usb_pid ?? "N/A"}`
-                      : "N/A",
-                  ],
-                  ["USB Parent", baseDrive.usb_parent_id || "N/A"],
-                  [
-                    "Storage Driver",
-                    baseDrive.driver_name
-                      ? `${baseDrive.driver_name} (${baseDrive.driver_version ?? "N/A"})`
-                      : "N/A",
-                  ],
+                  ["Connection", `${baseDrive.bus_type || "Storage"} · ${baseDrive.media_type || "Drive"}`],
+                  ...(baseDrive.bus_type === "USB" && (baseDrive.usb_vid || baseDrive.usb_pid)
+                    ? [["USB Bridge", `${baseDrive.usb_vid ?? "?"} : ${baseDrive.usb_pid ?? "?"}`]]
+                    : []),
                 ].map(([label, val]) => (
                   <div
                     key={label}
@@ -183,16 +171,50 @@ export function DriveDiagnosticsView({
                   </div>
                 ))}
               </dl>
+
+              <button
+                type="button"
+                onClick={() => setShowTechnical((v) => !v)}
+                className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline"
+              >
+                {showTechnical ? "Hide technical hardware IDs" : "Technical & hardware IDs"}
+              </button>
+
+              {showTechnical ? (
+                <dl className="mt-3 space-y-2 border-t border-white/[0.06] pt-3 text-[11px]">
+                  {[
+                    ["Hardware UID", baseDrive.hardware_uid],
+                    ["UID Confidence", baseDrive.uid_confidence],
+                    ["Serial Number", baseDrive.serial_number || "Not reported"],
+                    ["Disk Number", baseDrive.disk_number !== null ? String(baseDrive.disk_number) : "Unassigned"],
+                    ["PnP Device ID", baseDrive.pnp_device_id || "Not reported"],
+                    ...(baseDrive.bus_type === "USB" && baseDrive.usb_parent_id
+                      ? [["USB Parent", baseDrive.usb_parent_id]]
+                      : []),
+                    [
+                      "Storage Driver",
+                      baseDrive.driver_name
+                        ? `${baseDrive.driver_name} (${baseDrive.driver_version ?? "unknown"})`
+                        : "Windows default",
+                    ],
+                  ].map(([label, val]) => (
+                    <div key={label} className="flex items-start justify-between gap-3">
+                      <dt className="shrink-0 text-zinc-500">{label}</dt>
+                      <dd className="break-all text-right font-mono text-zinc-300">{val}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
             </BezelCard>
 
             <BezelCard className="lg:col-span-7" innerClassName="p-6">
               <div className="mb-4 flex items-center justify-between">
                 <div>
                   <h2 className="text-sm font-semibold text-zinc-100">
-                    SMART & reliability counters
+                    Drive health sensors
                   </h2>
                   <p className="text-xs text-zinc-500">
-                    NULL telemetry fields are preserved as N/A and never coerced to zero.
+                    Showing sensors exposed by this drive&apos;s controller.
                   </p>
                 </div>
                 <span className="font-mono text-[11px] text-zinc-400">
@@ -200,28 +222,48 @@ export function DriveDiagnosticsView({
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                {[
-                  ["Temperature", formatMetric(latestSmart?.temperature_c, " C", 1)],
-                  ["Wear", formatMetric(latestSmart?.wear_pct, "%", 1)],
-                  ["Power-On Hours", formatMetric(latestSmart?.power_on_hours, " h")],
-                  ["Start/Stop", formatMetric(latestSmart?.start_stop_cycles)],
-                  ["Read Errors", formatMetric(latestSmart?.read_errors_total)],
-                  ["Uncorr. Read", formatMetric(latestSmart?.read_errors_uncorrected)],
-                  ["Write Errors", formatMetric(latestSmart?.write_errors_total)],
-                  ["Uncorr. Write", formatMetric(latestSmart?.write_errors_uncorrected)],
-                ].map(([label, value]) => (
-                  <div
-                    key={label}
-                    className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5"
-                  >
-                    <span className="text-[11px] text-zinc-500">{label}</span>
-                    <p className="mt-1 font-mono text-base font-semibold tabular-nums text-zinc-100">
-                      {value}
-                    </p>
-                  </div>
-                ))}
-              </div>
+              {(() => {
+                const allSensors: Array<[string, number | null | undefined, string]> = [
+                  ["Temperature", latestSmart?.temperature_c, formatMetric(latestSmart?.temperature_c, " C", 1)],
+                  ["Wear", latestSmart?.wear_pct, formatMetric(latestSmart?.wear_pct, "%", 1)],
+                  ["Power-On Hours", latestSmart?.power_on_hours, formatMetric(latestSmart?.power_on_hours, " h")],
+                  ["Start/Stop", latestSmart?.start_stop_cycles, formatMetric(latestSmart?.start_stop_cycles)],
+                  ["Read Errors", latestSmart?.read_errors_total, formatMetric(latestSmart?.read_errors_total)],
+                  ["Uncorr. Read", latestSmart?.read_errors_uncorrected, formatMetric(latestSmart?.read_errors_uncorrected)],
+                  ["Write Errors", latestSmart?.write_errors_total, formatMetric(latestSmart?.write_errors_total)],
+                  ["Uncorr. Write", latestSmart?.write_errors_uncorrected, formatMetric(latestSmart?.write_errors_uncorrected)],
+                ];
+                const exposed = allSensors.filter(([, raw]) => raw !== null && raw !== undefined);
+                const unexposed = allSensors.filter(([, raw]) => raw === null || raw === undefined).map(([n]) => n);
+                return (
+                  <>
+                    {exposed.length > 0 ? (
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                        {exposed.map(([label, , value]) => (
+                          <div
+                            key={label}
+                            className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5"
+                          >
+                            <span className="text-[11px] text-zinc-500">{label}</span>
+                            <p className="mt-1 font-mono text-base font-semibold tabular-nums text-zinc-100">
+                              {value}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4 text-xs text-zinc-400">
+                        This USB bridge does not expose SMART sensor counters to Windows. Volume health and event monitoring remain active.
+                      </p>
+                    )}
+                    {showTechnical && unexposed.length > 0 ? (
+                      <p className="mt-3 text-[11px] text-zinc-500">
+                        Not exposed by hardware (NULL): {unexposed.join(", ")}.
+                      </p>
+                    ) : null}
+                  </>
+                );
+              })()}
 
               {/* Mounted Volumes */}
               <div className="mt-6">

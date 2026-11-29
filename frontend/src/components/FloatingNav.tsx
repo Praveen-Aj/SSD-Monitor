@@ -23,10 +23,10 @@ const NAV_ITEMS: Array<{
   icon: typeof Pulse;
 }> = [
   { id: "overview", label: "Overview", icon: Pulse },
-  { id: "diagnostics", label: "Diagnostics", icon: HardDrives },
-  { id: "events", label: "Events", icon: ClockCounterClockwise },
-  { id: "alerts", label: "Incidents", icon: BellRinging },
-  { id: "settings", label: "Reports & Settings", icon: SlidersHorizontal },
+  { id: "diagnostics", label: "Drive Health", icon: HardDrives },
+  { id: "events", label: "Activity Log", icon: ClockCounterClockwise },
+  { id: "alerts", label: "Alerts", icon: BellRinging },
+  { id: "settings", label: "Settings", icon: SlidersHorizontal },
 ];
 
 export function FloatingNav({
@@ -97,11 +97,11 @@ export function FloatingNav({
             })}
           </div>
 
-          {/* Live worker heartbeat pill */}
+          {/* Live monitoring status pill */}
           <div className="hidden items-center gap-2 rounded-full border border-white/[0.07] bg-white/[0.03] px-3 py-1.5 lg:flex">
             <span className={`h-1.5 w-1.5 rounded-full ${heartbeatColor}`} />
-            <span className="font-mono text-[11px] tabular-nums text-zinc-300">
-              {runningCount}/{workers.length || 0} workers
+            <span className="whitespace-nowrap text-[11px] font-medium text-zinc-300">
+              {erroredCount > 0 ? "Check Status" : runningCount > 0 ? "Monitoring Active" : "Paused"}
             </span>
           </div>
 

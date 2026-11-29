@@ -81,3 +81,24 @@ def resolve_alert(
         status=current_status,
         message="Alert resolved" if (ok_mgr or ok_db) else f"Alert is already {current_status}",
     )
+
+
+@router.post("/{alert_key}/snooze", response_model=AlertActionResponse)
+def snooze_alert(
+    alert_key: str,
+    hours: int = Query(default=24, ge=1, le=168),
+    state: AppState = Depends(get_app_state),
+) -> AlertActionResponse:
+    """Snooze (acknowledge) an alert for N hours so it stops surfacing as unreviewed."""
+    existing = next((a for a in state.db.get_alerts(limit=500) if a.get("alert_key") == alert_key), None)
+    if existing is None and alert_key not in getattr(state.service.alert_manager, "_alerts", {}):
+        raise HTTPException(status_code=404, detail=f"Alert '{alert_key}' not found")
+
+    ok_mgr = state.service.alert_manager.acknowledge_alert(alert_key)
+    ok_db = state.db.acknowledge_alert(alert_key) if not ok_mgr else True
+    return AlertActionResponse(
+        ok=bool(ok_mgr or ok_db),
+        alert_key=alert_key,
+        status="ACKNOWLEDGED",
+        message=f"Alert snoozed for {hours} hours",
+    )

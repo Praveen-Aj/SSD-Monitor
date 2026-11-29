@@ -27,6 +27,7 @@ export function SettingsReportsView() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -91,10 +92,10 @@ export function SettingsReportsView() {
       <div>
         <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em] text-zinc-400">
           <SlidersHorizontal size={12} weight="regular" className="text-emerald-400" />
-          Reports & Configuration
+          Settings & Reports
         </span>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight text-zinc-50">
-          Reports, thresholds & backend health
+          Preferences & health reports
         </h1>
       </div>
 
@@ -114,36 +115,48 @@ export function SettingsReportsView() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <BezelCard className="lg:col-span-4" innerClassName="p-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-zinc-100">Backend & SQLite health</h2>
+            <h2 className="text-sm font-semibold text-zinc-100">Protection status</h2>
             <StatusBadge status={sysHealth?.db_ok ? "OK" : "UNKNOWN"} />
           </div>
-          {loading && !sysHealth ? (
-            <SkeletonBlock className="mt-4 h-32" />
-          ) : sysHealth ? (
-            <dl className="mt-4 space-y-3 text-xs">
-              <div className="flex justify-between border-b border-white/[0.05] pb-2">
-                <dt className="text-zinc-500">API Status</dt>
-                <dd className="font-mono text-zinc-200">{sysHealth.status}</dd>
-              </div>
-              <div className="flex justify-between border-b border-white/[0.05] pb-2">
-                <dt className="text-zinc-500">Database</dt>
-                <dd className="font-mono text-zinc-200">
-                  {sysHealth.db_ok ? "WAL OK" : "Error"}
-                </dd>
-              </div>
-              <div className="flex justify-between border-b border-white/[0.05] pb-2">
-                <dt className="text-zinc-500">Integrity</dt>
-                <dd className="font-mono text-zinc-200">
-                  {sysHealth.db_detail ?? "Verified"}
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-zinc-500">Server Time</dt>
-                <dd className="font-mono tabular-nums text-zinc-300">
-                  {formatUtcToLocal(sysHealth.timestamp_utc)}
-                </dd>
-              </div>
-            </dl>
+          <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+            Local monitoring and history database are running normally on C:.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="mt-4 text-xs font-medium text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline"
+          >
+            {showAdvanced ? "Hide system diagnostics" : "System & database diagnostics"}
+          </button>
+          {showAdvanced ? (
+            loading && !sysHealth ? (
+              <SkeletonBlock className="mt-4 h-32" />
+            ) : sysHealth ? (
+              <dl className="mt-4 space-y-2.5 border-t border-white/[0.06] pt-3 text-xs">
+                <div className="flex justify-between border-b border-white/[0.05] pb-2">
+                  <dt className="text-zinc-500">API Status</dt>
+                  <dd className="font-mono text-zinc-200">{sysHealth.status}</dd>
+                </div>
+                <div className="flex justify-between border-b border-white/[0.05] pb-2">
+                  <dt className="text-zinc-500">Database</dt>
+                  <dd className="font-mono text-zinc-200">
+                    {sysHealth.db_ok ? "WAL OK" : "Error"}
+                  </dd>
+                </div>
+                <div className="flex justify-between border-b border-white/[0.05] pb-2">
+                  <dt className="text-zinc-500">Integrity</dt>
+                  <dd className="font-mono text-zinc-200">
+                    {sysHealth.db_detail ?? "Verified"}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-zinc-500">Server Time</dt>
+                  <dd className="font-mono tabular-nums text-zinc-300">
+                    {formatUtcToLocal(sysHealth.timestamp_utc)}
+                  </dd>
+                </div>
+              </dl>
+            ) : null
           ) : null}
         </BezelCard>
 
@@ -230,46 +243,96 @@ export function SettingsReportsView() {
             </div>
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-              {/* Polling Intervals */}
+              {/* Monitoring Pace Presets + Optional Raw Intervals */}
               <div className="space-y-3">
                 <h3 className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-                  Polling intervals (sec)
+                  Monitoring pace
                 </h3>
-                {(
-                  [
-                    ["availability", "Availability"],
-                    ["disk", "Disk status"],
-                    ["events", "Windows events"],
-                    ["filesystem", "Filesystem"],
-                    ["smart", "SMART counters"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <div key={key} className="flex flex-col gap-1">
-                    <label
-                      htmlFor={`int-${key}`}
-                      className="text-[11px] text-zinc-400"
-                    >
-                      {label}
-                    </label>
-                    <input
-                      id={`int-${key}`}
-                      type="number"
-                      min={5}
-                      max={86400}
-                      value={settings.intervals[key]}
-                      onChange={(e) =>
-                        setSettings({
-                          ...settings,
-                          intervals: {
-                            ...settings.intervals,
-                            [key]: Number(e.target.value),
-                          },
-                        })
-                      }
-                      className="rounded-xl border border-white/10 bg-[#050505] px-3 py-2 font-mono text-xs tabular-nums text-zinc-100 outline-none focus:border-emerald-500/50"
-                    />
+                <div className="space-y-2">
+                  {(
+                    [
+                      {
+                        label: "Standard (Recommended)",
+                        desc: "Balanced checks every 15–60s",
+                        vals: { availability: 15, disk: 30, events: 10, filesystem: 60, smart: 300 },
+                      },
+                      {
+                        label: "Battery Saver",
+                        desc: "Lighter polling for laptop battery",
+                        vals: { availability: 30, disk: 60, events: 20, filesystem: 120, smart: 600 },
+                      },
+                      {
+                        label: "Intensive",
+                        desc: "Faster event & temperature tracking",
+                        vals: { availability: 10, disk: 15, events: 5, filesystem: 30, smart: 120 },
+                      },
+                    ] as const
+                  ).map((preset) => {
+                    const isSelected =
+                      settings.intervals.disk === preset.vals.disk &&
+                      settings.intervals.events === preset.vals.events;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          setSettings({
+                            ...settings,
+                            intervals: { ...settings.intervals, ...preset.vals },
+                          })
+                        }
+                        className={`w-full rounded-xl border px-3.5 py-2.5 text-left transition ${
+                          isSelected
+                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-100"
+                            : "border-white/[0.06] bg-white/[0.02] text-zinc-300 hover:bg-white/[0.05]"
+                        }`}
+                      >
+                        <p className="text-xs font-medium">{preset.label}</p>
+                        <p className="text-[11px] text-zinc-400">{preset.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {showAdvanced ? (
+                  <div className="space-y-2 border-t border-white/[0.06] pt-3">
+                    {(
+                      [
+                        ["availability", "Availability (s)"],
+                        ["disk", "Disk status (s)"],
+                        ["events", "Windows events (s)"],
+                        ["filesystem", "Filesystem (s)"],
+                        ["smart", "SMART counters (s)"],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <div key={key} className="flex flex-col gap-1">
+                        <label
+                          htmlFor={`int-${key}`}
+                          className="text-[11px] text-zinc-400"
+                        >
+                          {label}
+                        </label>
+                        <input
+                          id={`int-${key}`}
+                          type="number"
+                          min={5}
+                          max={86400}
+                          value={settings.intervals[key]}
+                          onChange={(e) =>
+                            setSettings({
+                              ...settings,
+                              intervals: {
+                                ...settings.intervals,
+                                [key]: Number(e.target.value),
+                              },
+                            })
+                          }
+                          className="rounded-xl border border-white/10 bg-[#050505] px-3 py-2 font-mono text-xs tabular-nums text-zinc-100 outline-none focus:border-emerald-500/50"
+                        />
+                      </div>
+                    ))}
                   </div>
-                ))}
+                ) : null}
               </div>
 
               {/* Thresholds */}

@@ -9,6 +9,7 @@ import {
 import { apiClient } from "../api/client";
 import type { WindowsEventItem } from "../types/api";
 import { formatUtcToLocal } from "../utils/format";
+import { translateEventSummary } from "../utils/plainEnglish";
 import { BezelCard } from "../components/ui/BezelCard";
 import {
   EmptyState,
@@ -90,13 +91,13 @@ export function EventExplorerView() {
       <div>
         <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em] text-zinc-400">
           <ClockCounterClockwise size={12} weight="regular" className="text-emerald-400" />
-          Event Explorer
+          Activity Log
         </span>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight text-zinc-50">
-          Windows storage event log
+          Storage activity & events
         </h1>
         <p className="mt-1 text-sm text-zinc-400">
-          Server-side paginated events with RecordId watermarks and 5-tier device correlation.
+          Plain-English summaries of Windows storage events with expandable technical evidence.
         </p>
       </div>
 
@@ -307,8 +308,8 @@ export function EventExplorerView() {
                   <thead className="border-b border-white/[0.07] bg-white/[0.02] text-[11px] uppercase tracking-wider text-zinc-400">
                     <tr>
                       <th className="px-4 py-3 font-medium">Time (Local)</th>
-                      <th className="px-4 py-3 font-medium">Provider</th>
-                      <th className="px-4 py-3 font-medium">Event ID</th>
+                      <th className="px-4 py-3 font-medium">Summary</th>
+                      <th className="px-4 py-3 font-medium">Provider · ID</th>
                       <th className="px-4 py-3 font-medium">Severity</th>
                       <th className="px-4 py-3 font-medium">Drive</th>
                       <th className="px-4 py-3 font-medium">Correlation</th>
@@ -335,9 +336,11 @@ export function EventExplorerView() {
                           <td className="whitespace-nowrap px-4 py-3 font-mono tabular-nums text-zinc-300">
                             {formatUtcToLocal(ev.time_created_utc)}
                           </td>
-                          <td className="px-4 py-3 font-mono text-zinc-200">{ev.provider}</td>
-                          <td className="px-4 py-3 font-mono font-semibold tabular-nums text-zinc-100">
-                            {ev.event_id}
+                          <td className="px-4 py-3 text-zinc-200">
+                            {translateEventSummary(ev)}
+                          </td>
+                          <td className="px-4 py-3 font-mono text-zinc-400">
+                            {ev.provider} · {ev.event_id}
                           </td>
                           <td className="px-4 py-3">
                             <StatusBadge status={ev.level || "INFO"} />
