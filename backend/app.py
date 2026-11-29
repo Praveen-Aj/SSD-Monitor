@@ -58,6 +58,13 @@ def create_app(
             else (resolved_base / cfg.get("paths", {}).get("database", "data/ssd_monitor.db"))
         )
         db = DatabaseManager(resolved_db)
+        resolved_ntfs98 = db.resolve_benign_ntfs98_alerts()
+        if resolved_ntfs98:
+            api_logger.info(
+                "Auto-resolved %d historical benign NTFS Event 98 alert(s): %s",
+                len(resolved_ntfs98),
+                ", ".join(resolved_ntfs98),
+            )
         notif_cfg = cfg.get("notifications", {})
         notifier = NotificationService(
             enabled=bool(notif_cfg.get("enabled", True)),
@@ -138,7 +145,7 @@ def create_app(
         ],
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["*"],
+        allow_headers=["Content-Type", "Accept"],
     )
 
     @app_instance.middleware("http")

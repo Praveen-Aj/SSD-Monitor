@@ -64,7 +64,7 @@ export function FloatingNav({
             <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/15 ring-1 ring-emerald-500/30">
               <span className={`h-2 w-2 rounded-full ${heartbeatColor} animate-pulse-soft`} />
             </span>
-            <span className="text-xs font-semibold tracking-tight text-zinc-100">
+            <span className="whitespace-nowrap text-xs font-semibold tracking-tight text-zinc-100">
               SSD Monitor
             </span>
           </button>
@@ -85,8 +85,8 @@ export function FloatingNav({
                       : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200"
                   }`}
                 >
-                  <Icon size={15} weight="regular" />
-                  <span>{item.label}</span>
+                  <Icon size={15} weight="regular" className="shrink-0" />
+                  <span className="whitespace-nowrap">{item.label}</span>
                   {item.id === "alerts" && activeAlertCount > 0 ? (
                     <span className="ml-0.5 rounded-full bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-rose-300 ring-1 ring-rose-500/30">
                       {activeAlertCount}

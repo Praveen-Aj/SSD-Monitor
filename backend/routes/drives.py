@@ -7,7 +7,13 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend.deps import AppState, get_app_state
-from backend.schemas import DriveDetailResponse, DriveSummary, HealthReportModel, VolumeItem
+from backend.schemas import (
+    DriveDetailResponse,
+    DriveSummary,
+    HealthReportModel,
+    SmartSnapshotItem,
+    VolumeItem,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["drives"])
 
@@ -107,6 +113,7 @@ def list_drives(state: AppState = Depends(get_app_state)) -> list[DriveSummary]:
                 temperature_c=smart.get("temperature_c"),
                 wear_pct=smart.get("wear_pct"),
                 smart_status=smart.get("query_status"),
+                latest_smart=SmartSnapshotItem(**smart) if smart else None,
                 latest_error=latest_err,
             )
         )
@@ -125,7 +132,16 @@ def get_drive_detail(
     if dev is None:
         raise HTTPException(status_code=404, detail=f"Drive '{hardware_uid}' not found")
 
-    dev_vols = [VolumeItem(**v) for v in volumes if v.get("hardware_uid") == hardware_uid]
+    dev_vols = [
+        VolumeItem(
+            **{
+                **v,
+                "volume_uid": v.get("volume_uid") or f"VOL:{v.get('drive_letter') or hardware_uid}",
+            }
+        )
+        for v in volumes
+        if v.get("hardware_uid") == hardware_uid
+    ]
     smart_row = smart_map.get(hardware_uid)
     rep_row = health_reports.get(hardware_uid)
     usb_rows = state.db.get_usb_history(hardware_uid=hardware_uid, limit=50)

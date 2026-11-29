@@ -79,6 +79,9 @@ export interface EventQueryParams {
   severity?: string;
   date_from?: string;
   date_to?: string;
+  search?: string;
+  sort_by?: string;
+  sort_dir?: "asc" | "desc";
   sort?: string;
 }
 
@@ -118,7 +121,24 @@ export const apiClient = {
   },
 
   async getDriveDetail(hardwareUid: string): Promise<DriveDevice> {
-    return requestJson<DriveDevice>(`/api/v1/drives/${encodeURIComponent(hardwareUid)}`);
+    const data = await requestJson<
+      DriveDevice | {
+        device: DriveDevice;
+        volumes?: VolumeInfo[];
+        smart?: SmartSnapshot | null;
+        health_report?: DriveHealthReport;
+        usb_history?: UsbHistoryItem[];
+      }
+    >(`/api/v1/drives/${encodeURIComponent(hardwareUid)}`);
+    if (data && typeof data === "object" && "device" in data && data.device) {
+      return {
+        ...data.device,
+        volumes: data.volumes ?? data.device.volumes ?? [],
+        latest_smart: data.smart ?? data.device.latest_smart ?? null,
+        health: data.health_report ?? data.device.health,
+      };
+    }
+    return data as DriveDevice;
   },
 
   async getVolumes(): Promise<VolumeInfo[]> {
@@ -173,7 +193,9 @@ export const apiClient = {
     if (params.severity) sp.set("severity", params.severity);
     if (params.date_from) sp.set("date_from", params.date_from);
     if (params.date_to) sp.set("date_to", params.date_to);
-    if (params.sort) sp.set("sort_dir", params.sort);
+    if (params.search) sp.set("search", params.search);
+    if (params.sort_by) sp.set("sort_by", params.sort_by);
+    if (params.sort_dir || params.sort) sp.set("sort_dir", params.sort_dir ?? params.sort ?? "desc");
 
     const data = await requestJson<unknown>(`/api/v1/events?${sp.toString()}`);
     if (data && typeof data === "object") {
@@ -229,9 +251,16 @@ export const apiClient = {
   },
 
   async updateSettings(settings: AppSettings): Promise<AppSettings> {
-    return requestJson<AppSettings>("/api/v1/settings", {
-      method: "PUT",
-      body: JSON.stringify(settings),
-    });
+    const res = await requestJson<AppSettings | { ok: boolean; settings: AppSettings }>(
+      "/api/v1/settings",
+      {
+        method: "PUT",
+        body: JSON.stringify(settings),
+      },
+    );
+    if (res && typeof res === "object" && "settings" in res && res.settings) {
+      return res.settings;
+    }
+    return res as AppSettings;
   },
 };

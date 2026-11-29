@@ -258,7 +258,7 @@ class AlertManager:
             conf = str(evt.get("correlation_confidence") or "CONFIRMED").upper()
             ts = evt.get("time_created_utc") or _utc_now_iso()
 
-            severity = self._classify_event_severity(provider, eid, conf)
+            severity = self._classify_event_severity(provider, eid, conf, str(evt.get("message") or ""))
             if severity is None:
                 continue
 
@@ -303,7 +303,12 @@ class AlertManager:
         return triggered
 
     @staticmethod
-    def _classify_event_severity(provider: str, event_id: int, confidence: str) -> str | None:
+    def _classify_event_severity(
+        provider: str,
+        event_id: int,
+        confidence: str,
+        message: str = "",
+    ) -> str | None:
         p = provider.lower()
         if p == "disk":
             if event_id == 7:
@@ -315,7 +320,12 @@ class AlertManager:
         elif p in ("uaspstor", "storport") and event_id == 129:
             return SEVERITY_DEGRADED if confidence == "CONFIRMED" else SEVERITY_WARNING
         elif "ntfs" in p:
-            if event_id in (55, 98):
+            if event_id == 55:
+                return SEVERITY_CRITICAL
+            if event_id == 98:
+                msg_lower = message.lower()
+                if "is healthy" in msg_lower or "no action is needed" in msg_lower:
+                    return None
                 return SEVERITY_CRITICAL
             if event_id in (50, 140):
                 return SEVERITY_DEGRADED

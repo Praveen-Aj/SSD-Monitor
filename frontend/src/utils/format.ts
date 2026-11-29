@@ -14,10 +14,21 @@ export function formatBytes(bytes: number | null | undefined, precision = 1): st
   return `${sign}${value.toFixed(precision)} ${units[unitIdx]}`;
 }
 
+function parseTimestamp(raw: string | null | undefined): Date | null {
+  if (!raw) return null;
+  const wmiMatch = /^\/Date\((-?\d+)(?:[+-]\d{4})?\)\/$/.exec(raw.trim());
+  if (wmiMatch) {
+    const ms = Number(wmiMatch[1]);
+    return Number.isNaN(ms) ? null : new Date(ms);
+  }
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 export function formatUtcToLocal(utcIso: string | null | undefined): string {
   if (!utcIso) return "N/A";
-  const date = new Date(utcIso);
-  if (Number.isNaN(date.getTime())) return utcIso;
+  const date = parseTimestamp(utcIso);
+  if (!date) return utcIso;
   return date.toLocaleString(undefined, {
     year: "numeric",
     month: "2-digit",
@@ -31,8 +42,8 @@ export function formatUtcToLocal(utcIso: string | null | undefined): string {
 
 export function formatShortTime(utcIso: string | null | undefined): string {
   if (!utcIso) return "--:--:--";
-  const date = new Date(utcIso);
-  if (Number.isNaN(date.getTime())) return utcIso;
+  const date = parseTimestamp(utcIso);
+  if (!date) return utcIso;
   return date.toLocaleTimeString(undefined, {
     hour: "2-digit",
     minute: "2-digit",
