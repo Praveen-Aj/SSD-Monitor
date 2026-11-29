@@ -320,8 +320,15 @@ export function EventExplorerView() {
                       return (
                         <tr
                           key={`${ev.provider}-${ev.record_id}-${ev.id}`}
+                          tabIndex={0}
                           onClick={() => setSelectedEvent(ev)}
-                          className={`cursor-pointer transition hover:bg-white/[0.04] ${
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              setSelectedEvent(ev);
+                            }
+                          }}
+                          className={`cursor-pointer transition-colors hover:bg-white/[0.04] ${
                             isSelected ? "bg-emerald-500/[0.07]" : ""
                           }`}
                         >

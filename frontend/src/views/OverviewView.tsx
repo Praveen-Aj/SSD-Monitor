@@ -173,6 +173,8 @@ export function OverviewView({
 
       {actionNotice ? (
         <div
+          role="status"
+          aria-live="polite"
           className={`flex items-center gap-2.5 rounded-2xl border px-4 py-3 text-xs ${
             actionNotice.kind === "success"
               ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"

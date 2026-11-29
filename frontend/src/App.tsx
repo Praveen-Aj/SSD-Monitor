@@ -66,6 +66,12 @@ export function App() {
 
   return (
     <div className="relative min-h-[100dvh] bg-[#050505] text-zinc-100">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-emerald-500 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-zinc-950"
+      >
+        Skip to main content
+      </a>
       {/* Subtle fixed hardware grain + radial ambient glow (no scrolling GPU repaints) */}
       <div
         aria-hidden="true"
@@ -83,7 +89,7 @@ export function App() {
         activeAlertCount={activeAlertCount}
       />
 
-      <main className="relative z-10 mx-auto w-full max-w-[1400px] px-4 pb-20 pt-10 md:px-6 md:pt-12">
+      <main id="main-content" className="relative z-10 mx-auto w-full max-w-[1400px] px-4 pb-20 pt-10 md:px-6 md:pt-12">
         {route === "overview" ? (
           <OverviewView
             drives={drives}

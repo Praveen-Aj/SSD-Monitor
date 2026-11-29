@@ -351,6 +351,35 @@ class TestMilestone2Hardening(unittest.TestCase):
             self.assertIn("AUTO-RESOLVED", alerts[f"{uid_e}:EVENT:Microsoft-Windows-Ntfs:98"]["message"])
             self.assertEqual(alerts[f"{uid_e}:EVENT:UASPStor:129"]["status"], "ACTIVE")
 
+    def test_api_contract_headers_error_paths_and_latency_budget(self) -> None:
+        import time
+
+        app = create_app(
+            config_path=self.cfg_path,
+            db_path=self.db_path,
+            base_dir=self.base,
+            start_services=False,
+        )
+        with TestClient(app) as client:
+            t0 = time.perf_counter()
+            health = client.get("/api/v1/system/health")
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            self.assertEqual(health.status_code, 200)
+            self.assertLess(elapsed_ms, 500.0)
+            self.assertIn("application/json", health.headers.get("content-type", ""))
+            self.assertEqual(health.headers.get("cache-control"), "no-store")
+            self.assertEqual(health.headers.get("x-content-type-options"), "nosniff")
+
+            # 404 on unknown drive
+            self.assertEqual(client.get("/api/v1/drives/UNKNOWN_UID_404").status_code, 404)
+            # 400 on unsafe report filename / unsupported extension
+            self.assertEqual(client.get("/api/v1/reports/download/config.json").status_code, 400)
+            self.assertEqual(client.get("/api/v1/reports/download/..secret.csv").status_code, 400)
+            # 422 on out-of-bounds pagination / invalid sort_by
+            self.assertEqual(client.get("/api/v1/events?page=0").status_code, 422)
+            self.assertEqual(client.get("/api/v1/events?page_size=9999").status_code, 422)
+            self.assertEqual(client.get("/api/v1/events?sort_by=invalid_col").status_code, 422)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -53,7 +53,7 @@ export function FloatingNav({
       <header className="sticky top-4 z-40 mx-auto w-full max-w-[1400px] px-4">
         <nav
           aria-label="Primary navigation"
-          className="mx-auto flex max-w-fit items-center justify-between gap-2 rounded-full border border-white/10 bg-[#09090B]/85 p-1.5 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.85)] backdrop-blur-xl md:gap-4"
+          className="mx-auto flex max-w-full items-center justify-between gap-2 rounded-full border border-white/10 bg-[#09090B]/85 p-1.5 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.85)] backdrop-blur-xl md:max-w-fit md:gap-2 lg:gap-4"
         >
           {/* Brand mark */}
           <button
@@ -70,7 +70,7 @@ export function FloatingNav({
           </button>
 
           {/* Desktop pill routes */}
-          <div className="hidden items-center gap-1 md:flex">
+          <div className="hidden items-center gap-0.5 md:flex lg:gap-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeRoute === item.id;
@@ -79,7 +79,7 @@ export function FloatingNav({
                   key={item.id}
                   type="button"
                   onClick={() => onNavigate(item.id)}
-                  className={`relative flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] ${
+                  className={`relative flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] lg:gap-2 lg:px-3.5 ${
                     isActive
                       ? "bg-white/10 text-zinc-50 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
                       : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200"

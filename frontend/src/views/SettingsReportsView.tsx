@@ -100,7 +100,11 @@ export function SettingsReportsView() {
 
       {error ? <ErrorBanner message={error} onRetry={loadAll} /> : null}
       {notice ? (
-        <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200"
+        >
           <CheckCircle size={16} weight="regular" />
           <span>{notice}</span>
         </div>

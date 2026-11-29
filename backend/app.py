@@ -154,6 +154,9 @@ def create_app(
         api_logger = get_logger("api")
         try:
             response = await call_next(request)
+            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            if request.url.path.startswith("/api/"):
+                response.headers.setdefault("Cache-Control", "no-store")
             elapsed_ms = (time.perf_counter() - started) * 1000.0
             api_logger.info(
                 "%s %s -> %d (%.1fms)",

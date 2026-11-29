@@ -5,9 +5,27 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    color-scheme: dark;
     background-color: #050505;
     color: #f4f4f5;
     font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  [tabindex] {
+    touch-action: manipulation;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  tr:focus-visible {
+    outline: 2px solid rgba(16, 185, 129, 0.7);
+    outline-offset: 2px;
   }
 
   body {
@@ -58,6 +76,16 @@
 
 .animate-fade-up {
   animation: fade-up-enter 450ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-pulse-soft,
+  .animate-fade-up {
+    animation: none !important;
+  }
 }
 
 /* Custom subtle dark scrollbar */
