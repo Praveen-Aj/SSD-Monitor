@@ -105,7 +105,7 @@ class SmartSnapshotItem(BaseModel):
     id: int | None = None
     timestamp_utc: str
     hardware_uid: str
-    query_status: str
+    query_status: str = "UNKNOWN"
     temperature_c: float | None = None
     wear_pct: float | None = None
     read_errors_total: int | None = None

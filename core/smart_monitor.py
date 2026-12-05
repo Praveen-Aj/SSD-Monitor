@@ -190,6 +190,7 @@ class SMARTMonitor:
                         "disk_number": disk_num,
                         "drive_letter": drive_letters[0] if drive_letters else None,
                         "query_state": "BACKED_OFF",
+                        "query_status": "BACKED_OFF",
                         "error": "Skipped due to repeated USB SMART failure backoff",
                     }
                 )
