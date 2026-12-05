@@ -12,6 +12,7 @@ from backend.schemas import (
     DriveSummary,
     HealthReportModel,
     SmartSnapshotItem,
+    UsbHistoryItem,
     VolumeItem,
 )
 
@@ -151,9 +152,9 @@ def get_drive_detail(
     return DriveDetailResponse(
         device=dev,
         volumes=dev_vols,
-        smart=smart_row,
+        smart=SmartSnapshotItem(**smart_row) if smart_row else None,
         health_report=HealthReportModel(**rep_row) if rep_row else None,
-        usb_history=usb_rows,
+        usb_history=[UsbHistoryItem(**u) for u in usb_rows],
     )
 
 

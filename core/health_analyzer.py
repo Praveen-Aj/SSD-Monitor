@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
-
 
 STATUS_HEALTHY = "HEALTHY"
 STATUS_GOOD_WITH_WARNINGS = "GOOD WITH WARNINGS"
@@ -29,7 +28,7 @@ DIMENSION_COMPLETENESS = "Monitoring-Data Completeness"
 
 
 def _utc_now_iso() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _worst_status(statuses: list[str]) -> str:

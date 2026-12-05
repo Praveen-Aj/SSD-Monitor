@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
 import signal
 import sys
 import threading
@@ -12,7 +11,7 @@ from typing import Any
 
 import uvicorn
 
-from backend.deps import BASE_DIR, CONFIG_PATH, build_report_payload, load_config, save_config
+from backend.deps import BASE_DIR, CONFIG_PATH, build_report_payload, load_config
 from core.database import DatabaseManager
 from core.device_manager import DeviceManager
 from core.event_monitor import EventMonitor

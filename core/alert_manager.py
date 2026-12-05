@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
 import threading
-from typing import Any, Callable
-
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
+from typing import Any
 
 ALERT_ACTIVE = "ACTIVE"
 ALERT_ACKNOWLEDGED = "ACKNOWLEDGED"
@@ -19,7 +19,7 @@ SEVERITY_CRITICAL = "CRITICAL"
 
 
 def _utc_now_iso() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _parse_iso(ts: str | None) -> datetime | None:

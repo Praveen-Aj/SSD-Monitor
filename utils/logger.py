@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import contextvars
 import logging
-from logging.handlers import RotatingFileHandler
-from pathlib import Path
 import re
 import sys
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 from typing import Any
 
 _ROOT_LOGGER_NAME = "ssd_monitor"

@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import webbrowser
-from typing import Callable
+from collections.abc import Callable
 
 from utils.logger import get_logger, log_essential_error
 

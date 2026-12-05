@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 import sqlite3
 import tempfile
 import threading
 import unittest
+from pathlib import Path
 
 from core.database import DatabaseManager
 

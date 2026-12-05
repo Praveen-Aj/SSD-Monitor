@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 import json
-from pathlib import Path
 import sqlite3
 import threading
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from utils.helpers import safe_float, safe_int, utc_now_iso
@@ -384,7 +384,7 @@ class DatabaseManager:
                 ),
             )
             self._conn.commit()
-            return int(cur.lastrowid)
+            return int(cur.lastrowid or 0)
 
     def insert_event(self, event: dict[str, Any]) -> bool:
         """Insert a Windows Event Log record. Returns True if newly inserted, False if duplicate."""
@@ -497,7 +497,7 @@ class DatabaseManager:
                 ),
             )
             self._conn.commit()
-            return int(cur.lastrowid)
+            return int(cur.lastrowid or 0)
 
     def insert_smart_snapshot(self, smart: dict[str, Any]) -> int:
         """Insert a SMART reliability snapshot, strictly preserving NULL vs 0."""
@@ -529,7 +529,7 @@ class DatabaseManager:
                 ),
             )
             self._conn.commit()
-            return int(cur.lastrowid)
+            return int(cur.lastrowid or 0)
 
     def upsert_alert(self, alert: dict[str, Any]) -> int:
         """Insert or group an alert by alert_key, incrementing occurrence_count."""
@@ -566,7 +566,7 @@ class DatabaseManager:
                     ),
                 )
                 self._conn.commit()
-                return int(cur.lastrowid)
+                return int(cur.lastrowid or 0)
 
             new_status = "ACTIVE" if existing["status"] == "RESOLVED" else existing["status"]
             self._conn.execute(
@@ -870,7 +870,7 @@ class DatabaseManager:
         clauses = ["hardware_uid = ?"]
         params: list[Any] = [hardware_uid]
         if hours is not None and hours > 0:
-            cutoff = (datetime.now(timezone.utc) - timedelta(hours=int(hours))).strftime(
+            cutoff = (datetime.now(UTC) - timedelta(hours=int(hours))).strftime(
                 "%Y-%m-%dT%H:%M:%SZ"
             )
             clauses.append("timestamp_utc >= ?")
@@ -902,7 +902,7 @@ class DatabaseManager:
         clauses = ["hardware_uid = ?"]
         params: list[Any] = [hardware_uid]
         if hours is not None and hours > 0:
-            cutoff = (datetime.now(timezone.utc) - timedelta(hours=int(hours))).strftime(
+            cutoff = (datetime.now(UTC) - timedelta(hours=int(hours))).strftime(
                 "%Y-%m-%dT%H:%M:%SZ"
             )
             clauses.append("timestamp_utc >= ?")
@@ -971,7 +971,7 @@ class DatabaseManager:
                 (now, module, severity, message, traceback_str, _dump_json(context)),
             )
             self._conn.commit()
-            return int(cur.lastrowid)
+            return int(cur.lastrowid or 0)
 
     def record_config_change(
         self,
@@ -990,11 +990,11 @@ class DatabaseManager:
                 (now, changed_by, json.dumps(config_data, sort_keys=True), summary),
             )
             self._conn.commit()
-            return int(cur.lastrowid)
+            return int(cur.lastrowid or 0)
 
     def prune_old_records(self, retention_days: int = 90) -> dict[str, int]:
         """Delete time-series records older than retention_days."""
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=int(retention_days))).strftime(
+        cutoff = (datetime.now(UTC) - timedelta(days=int(retention_days))).strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         )
         deleted: dict[str, int] = {}
@@ -1015,7 +1015,7 @@ class DatabaseManager:
         """Create a consistent SQLite online backup in backup_dir and verify integrity."""
         target_dir = Path(backup_dir)
         target_dir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         backup_path = target_dir / f"ssd_monitor_backup_{stamp}.db"
         with self._lock:
             dest = sqlite3.connect(str(backup_path))

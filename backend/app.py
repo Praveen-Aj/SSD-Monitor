@@ -6,9 +6,9 @@ import os
 import re
 import time
 import uuid
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import AsyncIterator
 
 import anyio
 from fastapi import FastAPI, Request
@@ -24,7 +24,6 @@ from services.monitoring_service import MonitoringService
 from services.notification_service import NotificationService
 from services.scheduler import SchedulerService
 from utils.logger import get_logger, log_essential_error, request_id_var, setup_logging
-
 
 _REQUEST_ID_SANITIZE_RE = re.compile(r"[^A-Za-z0-9_-]")
 

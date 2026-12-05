@@ -6,10 +6,10 @@ import logging
 import subprocess
 import sys
 import threading
-from datetime import datetime, timezone
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
-
+from typing import Any
 
 CREATE_NO_WINDOW = 0x08000000
 
@@ -79,7 +79,7 @@ class SchedulerService:
     def run_daily_maintenance(self) -> dict[str, Any]:
         """Execute daily CSV/HTML report generation and SQLite DB backup."""
         result: dict[str, Any] = {
-            "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "timestamp_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "csv_path": None,
             "html_path": None,
             "backup_path": None,

@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import ctypes
-from datetime import datetime, timezone
 import math
 import socket
 import sys
+from datetime import UTC, datetime
 from typing import Any
 
 
 def utc_now_iso() -> str:
     """Return the current UTC timestamp in ISO-8601 format with a trailing 'Z'."""
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def utc_to_local_str(utc_iso: str | None, fmt: str = "%Y-%m-%d %H:%M:%S") -> str:
@@ -27,7 +27,7 @@ def utc_to_local_str(utc_iso: str | None, fmt: str = "%Y-%m-%d %H:%M:%S") -> str
             text = text[:-1] + "+00:00"
         dt = datetime.fromisoformat(text)
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+            dt = dt.replace(tzinfo=UTC)
         return dt.astimezone().strftime(fmt)
     except (ValueError, OSError):
         return utc_iso

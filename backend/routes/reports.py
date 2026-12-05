@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from pathlib import Path
 import threading
+from datetime import UTC, datetime
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
@@ -24,7 +24,7 @@ _report_gen_lock = threading.Lock()
 
 def _safe_report_entry(path: Path, report_type: str) -> ReportFileItem:
     stat = path.stat()
-    mtime_utc = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    mtime_utc = datetime.fromtimestamp(stat.st_mtime, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     return ReportFileItem(
         filename=path.name,
         report_type=report_type,  # type: ignore[arg-type]
