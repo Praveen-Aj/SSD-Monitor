@@ -68,7 +68,7 @@ export function App() {
         apiClient.getVolumes(controller.signal),
         apiClient.getAllHealthReports(controller.signal),
         apiClient.getWorkers(controller.signal),
-        apiClient.getAlerts(undefined, controller.signal),
+        apiClient.getAlerts("ALL", controller.signal),
       ]);
       if (controller.signal.aborted) return;
       setDrives(d);

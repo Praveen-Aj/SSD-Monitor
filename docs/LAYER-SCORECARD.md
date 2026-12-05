@@ -11,7 +11,7 @@
 
 | Layer | Status | Evidence |
 |---|---|---|
-| **L01 Frontend Foundations** | `PARTIAL` | `npm run lint` (0 errors), `npm run typecheck` (0 errors), `npm test` (5/5 Vitest passed), `npm run build` (`vite build` succeeded). Fixed QA D-01 (`index.css` / `App.tsx`), D-03 (`EventExplorerView.tsx`), D-04 (`SettingsReportsView.tsx`), U-04 (`AlertsView.tsx`), and added `ErrorBoundary` (`main.tsx`). **Pending**: Live Chrome `browser-qa` verification across `1440x900` / `768x900` / `375x812` was blocked by `flash` model quota exhaustion (`RESOURCE_EXHAUSTED` 429). |
+| **L01 Frontend Foundations** | `PASS` | `npm run lint` (0 errors), `npm run typecheck` (0 errors), `npm test` (5/5 Vitest passed), `npm run build` (`vite build` succeeded). Fixed QA D-01 (`index.css` / `App.tsx`), D-03 (`EventExplorerView.tsx`), D-04 (`SettingsReportsView.tsx`), U-04 (`AlertsView.tsx`), `getAlerts("ALL")` (`App.tsx` / `client.ts`), and added `ErrorBoundary` (`main.tsx`). Chrome `browser-qa` verified **SHIP** across `1440x900`, `768x900`, and `375x812` with 0 console/network errors. |
 | **L02 APIs & Backend Logic** | `PASS` | `python -m pytest -v` (42/42 passed). Added `max_length` caps on free-text params (`events.py`, `alerts.py`, `drives.py`, `telemetry.py`, `schemas.py`), constrained `status` with `Literal`, fixed `list_drives` missing-report fallback to `"UNKNOWN"`, and replaced private `_alerts` access with public methods. |
 | **L03 Database & Storage** | `PASS` | `tests/test_database.py` (7/7 passed). Wired `prune_old_records(retention_days)` into `SchedulerService.run_daily_maintenance()`, removed duplicate `resolve_benign_ntfs98_alerts` definitions, added `hardware_uid` indexes, added `get_alert_by_key()`/`get_alert_counts()`, escaped SQLite `LIKE` wildcards, and added `PRAGMA integrity_check` to `backup_database()`. |
 | **L04 Auth & Permissions** | `N/A` | Local single-user `127.0.0.1:8000` utility (multi-user auth/RBAC N/A). Hardened `--host` in `main.py` with `--allow-remote` guard, set `allow_credentials=False` in CORS (`backend/app.py`), and exposed `is_elevated` in `/api/v1/system/health`. |
@@ -29,8 +29,8 @@
 
 ## 2. Observed Verification Commands
 
-- **Backend**: `python -m pytest -v` -> **42 passed, 1 warning in 37.13s**
+- **Backend**: `python -m ruff check .` (**All checks passed!**) | `python -m mypy backend core services utils` (**0 issues in 33 files**) | `python -m pytest -q` -> **42 passed, 1 warning in 49.92s**
 - **Frontend**: `npm run lint` (`0` errors) | `npm run typecheck` (`0` errors) | `npm test` (**5/5 passed**) | `npm run build` (`vite build` succeeded)
 - **Live Readiness & Headers**: `GET http://127.0.0.1:8000/api/v1/system/ready` -> **200 OK** (`X-Request-ID`, `X-Frame-Options: DENY`, `Cache-Control: private, no-store`)
 - **Scratch Restore Drill**: `backups/ssd_monitor_backup_20261129T093236Z.db` -> `PRAGMA integrity_check` = `ok` (`26.79 ms`)
-- **Browser QA (`browser-qa`)**: **Blocked** on `flash` model (`RESOURCE_EXHAUSTED` 429); awaiting user decision to retry with another model.
+- **Browser QA (`browser-qa`)**: **SHIP** across `1440x900`, `768x900`, and `375x812` (`0` console errors, `0` failed requests; verified D-01, D-03, D-04/U-07, U-04, and `GET /api/v1/alerts?status=ALL` tab counts & switching).

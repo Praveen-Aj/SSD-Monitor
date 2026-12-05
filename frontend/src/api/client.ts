@@ -214,7 +214,7 @@ export const apiClient = {
   },
 
   async getAlerts(status?: string, signal?: AbortSignal): Promise<AlertItem[]> {
-    const qs = status && status !== "ALL" ? `?status=${encodeURIComponent(status)}` : "";
+    const qs = status ? `?status=${encodeURIComponent(status)}` : "";
     const data = await requestJson<unknown>(`/api/v1/alerts${qs}`, { signal });
     return unwrapList<AlertItem>(data, ["alerts", "items"]);
   },
