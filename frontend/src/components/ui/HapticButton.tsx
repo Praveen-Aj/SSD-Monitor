@@ -16,29 +16,29 @@ export function HapticButton({
 }: HapticButtonProps) {
   const variantClasses =
     variant === "primary"
-      ? "bg-zinc-100 text-zinc-950 hover:bg-white shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]"
+      ? "bg-[#1ed085] text-white hover:bg-[#19b874] shadow-sm"
       : variant === "danger"
-        ? "bg-rose-500/15 text-rose-200 ring-1 ring-rose-500/30 hover:bg-rose-500/25"
-        : "bg-white/[0.05] text-zinc-200 ring-1 ring-white/10 hover:bg-white/[0.09]";
+        ? "bg-[#ff5722] text-white hover:bg-[#e64a19] shadow-sm"
+        : "bg-white text-[#15283c] border border-[#dce3ec] hover:bg-[#f1f5f9]";
 
   const iconCircleClasses =
     variant === "primary"
-      ? "bg-zinc-950/10 text-zinc-950"
+      ? "bg-white/20 text-white"
       : variant === "danger"
-        ? "bg-rose-500/20 text-rose-200"
-        : "bg-white/10 text-zinc-200";
+        ? "bg-white/20 text-white"
+        : "bg-[#f1f5f9] text-[#15283c]";
 
   return (
     <button
       type="button"
       disabled={disabled}
-      className={`group inline-flex items-center gap-3 rounded-full py-2 pl-5 pr-2 text-xs font-semibold tracking-tight transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 ${variantClasses} ${className}`}
+      className={`group inline-flex items-center gap-2.5 rounded-[4px] py-2 px-4 text-xs font-medium tracking-normal transition-all duration-200 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45 ${variantClasses} ${className}`}
       {...props}
     >
       <span>{children}</span>
       {icon ? (
         <span
-          className={`flex h-7 w-7 items-center justify-center rounded-full transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-0.5 group-hover:-translate-y-[1px] group-hover:scale-105 ${iconCircleClasses}`}
+          className={`flex h-5 w-5 items-center justify-center rounded-full transition-transform duration-200 group-hover:scale-105 ${iconCircleClasses}`}
         >
           {icon}
         </span>

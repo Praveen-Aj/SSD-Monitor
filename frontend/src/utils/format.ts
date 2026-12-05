@@ -72,10 +72,10 @@ export function getStatusTone(status: string | null | undefined): {
   const s = (status ?? "UNKNOWN").toUpperCase();
   if (s === "HEALTHY" || s === "ONLINE" || s === "OK" || s === "CONFIRMED" || s === "RESOLVED") {
     return {
-      badge: "bg-emerald-500/10 text-emerald-300 border-emerald-500/25",
-      dot: "bg-emerald-400",
-      text: "text-emerald-400",
-      ring: "ring-emerald-500/20",
+      badge: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      dot: "bg-[#1ed085]",
+      text: "text-emerald-700",
+      ring: "ring-emerald-200",
     };
   }
   if (
@@ -86,24 +86,24 @@ export function getStatusTone(status: string | null | undefined): {
     s.includes("POSSIBLE")
   ) {
     return {
-      badge: "bg-amber-500/10 text-amber-300 border-amber-500/25",
-      dot: "bg-amber-400",
-      text: "text-amber-400",
-      ring: "ring-amber-500/20",
+      badge: "bg-amber-50 text-amber-800 border-amber-200",
+      dot: "bg-[#ff9800]",
+      text: "text-amber-800",
+      ring: "ring-amber-200",
     };
   }
   if (s === "CRITICAL" || s === "ERROR" || s === "ACTIVE" || s === "OFFLINE" || s === "DISCONNECTED") {
     return {
-      badge: "bg-rose-500/10 text-rose-300 border-rose-500/25",
-      dot: "bg-rose-400",
-      text: "text-rose-400",
-      ring: "ring-rose-500/20",
+      badge: "bg-rose-50 text-rose-700 border-rose-200",
+      dot: "bg-[#ff5722]",
+      text: "text-rose-700",
+      ring: "ring-rose-200",
     };
   }
   return {
-    badge: "bg-zinc-500/10 text-zinc-300 border-zinc-500/25",
-    dot: "bg-zinc-400",
-    text: "text-zinc-400",
-    ring: "ring-zinc-500/20",
+    badge: "bg-slate-100 text-slate-700 border-slate-200",
+    dot: "bg-slate-400",
+    text: "text-slate-600",
+    ring: "ring-slate-200",
   };
 }

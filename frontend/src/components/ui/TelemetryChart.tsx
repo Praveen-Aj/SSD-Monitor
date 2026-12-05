@@ -20,7 +20,7 @@ export function TelemetryChart({
   title,
   unit,
   points,
-  accentColor = "#10B981",
+  accentColor = "#1ed085",
   minFloor,
   maxCeil,
   emptyReason = "No numeric samples recorded yet.",
@@ -36,12 +36,12 @@ export function TelemetryChart({
 
   if (validPoints.length === 0) {
     return (
-      <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
+      <div className="rounded-[6px] border border-[#e6ebf1] bg-white p-4">
         <div className="mb-3 flex items-center justify-between">
-          <span className="text-xs font-medium text-zinc-300">{title}</span>
-          <span className="font-mono text-xs tabular-nums text-zinc-500">N/A</span>
+          <span className="text-xs font-semibold text-[#15283c]">{title}</span>
+          <span className="font-mono text-xs tabular-nums text-[#58718a]">N/A</span>
         </div>
-        <div className="flex h-36 items-center justify-center rounded-xl border border-dashed border-white/[0.07] px-4 text-center text-xs text-zinc-500">
+        <div className="flex h-36 items-center justify-center rounded-[4px] border border-dashed border-slate-200 bg-slate-50 px-4 text-center text-xs text-[#58718a]">
           {emptyReason}
         </div>
       </div>
@@ -68,7 +68,6 @@ export function TelemetryChart({
     return { ...pt, x, y };
   });
 
-  // Build segments separated if there are null gaps in between
   const segments: Array<typeof coords> = [];
   let currentSeg: typeof coords = [];
   for (let i = 0; i < coords.length; i += 1) {
@@ -86,15 +85,15 @@ export function TelemetryChart({
   const inspected = hoverIdx !== null ? coords[hoverIdx] : coords[coords.length - 1];
 
   return (
-    <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4">
+    <div className="rounded-[6px] border border-[#e6ebf1] bg-white p-4">
       <div className="mb-2 flex items-baseline justify-between gap-2">
-        <span className="text-xs font-medium text-zinc-300">{title}</span>
+        <span className="text-xs font-semibold text-[#15283c]">{title}</span>
         <div className="flex items-baseline gap-2 font-mono tabular-nums">
-          <span className="text-sm font-semibold text-zinc-100">
+          <span className="text-sm font-bold text-[#15283c]">
             {inspected.value.toFixed(1)}
             {unit}
           </span>
-          <span className="text-[11px] text-zinc-500">
+          <span className="text-[11px] text-[#58718a]">
             {formatShortTime(inspected.timestamp_utc)}
           </span>
         </div>
@@ -106,7 +105,6 @@ export function TelemetryChart({
         role="img"
         aria-label={`${title} history chart`}
       >
-        {/* Horizontal reference lines */}
         {[0, 0.5, 1].map((t) => {
           const y = padY + t * plotH;
           return (
@@ -116,32 +114,33 @@ export function TelemetryChart({
               x2={width - padX}
               y1={y}
               y2={y}
-              stroke="rgba(255,255,255,0.06)"
+              stroke="#e2e8f0"
               strokeDasharray="3 3"
             />
           );
         })}
 
-        {/* Plot line segments without interpolating across missing samples */}
         {segments.map((seg, segIdx) => {
           if (seg.length === 1) return null;
           const d = seg
             .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
             .join(" ");
+          const areaD = `${d} L ${seg[seg.length - 1].x.toFixed(1)} ${(padY + plotH).toFixed(1)} L ${seg[0].x.toFixed(1)} ${(padY + plotH).toFixed(1)} Z`;
           return (
-            <path
-              key={segIdx}
-              d={d}
-              fill="none"
-              stroke={accentColor}
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
+            <g key={segIdx}>
+              <path d={areaD} fill={accentColor} fillOpacity={0.12} />
+              <path
+                d={d}
+                fill="none"
+                stroke={accentColor}
+                strokeWidth={2.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </g>
           );
         })}
 
-        {/* Data points */}
         {coords.map((pt, i) => {
           const isSelected = hoverIdx === i || (hoverIdx === null && pt.idx === latest.idx);
           return (
@@ -149,11 +148,17 @@ export function TelemetryChart({
               <circle
                 cx={pt.x}
                 cy={pt.y}
-                r={isSelected ? 4 : 2.5}
-                fill={isSelected ? accentColor : "#09090B"}
+                r={isSelected ? 4.5 : 2.5}
+                fill={isSelected ? accentColor : "#ffffff"}
                 stroke={accentColor}
-                strokeWidth={1.5}
-                className="cursor-pointer transition-all"
+                strokeWidth={isSelected ? 2 : 1.5}
+              />
+              <circle
+                cx={pt.x}
+                cy={pt.y}
+                r={10}
+                fill="transparent"
+                className="cursor-pointer"
                 onMouseEnter={() => setHoverIdx(i)}
                 onMouseLeave={() => setHoverIdx(null)}
               />
@@ -162,14 +167,14 @@ export function TelemetryChart({
         })}
       </svg>
 
-      <div className="mt-1 flex items-center justify-between font-mono text-[10px] tabular-nums text-zinc-500">
+      <div className="mt-2 flex items-center justify-between text-[11px] font-mono tabular-nums text-[#58718a]">
         <span>
-          Min {rawMin.toFixed(1)}
+          Min {yMin.toFixed(1)}
           {unit}
         </span>
         <span>{validPoints.length} samples</span>
         <span>
-          Max {rawMax.toFixed(1)}
+          Max {yMax.toFixed(1)}
           {unit}
         </span>
       </div>

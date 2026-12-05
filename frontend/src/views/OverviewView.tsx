@@ -2,12 +2,16 @@ import { useState } from "react";
 import {
   ArrowUpRight,
   ArrowsClockwise,
+  BellRinging,
   CheckCircle,
   FileText,
   HardDrive,
+  Plus,
   Pulse,
+  ShieldCheck,
   ThermometerSimple,
   Usb,
+  WarningCircle,
 } from "@phosphor-icons/react";
 import { apiClient } from "../api/client";
 import type {
@@ -22,7 +26,6 @@ import {
   formatMetric,
   formatShortTime,
   formatUtcToLocal,
-  getStatusTone,
 } from "../utils/format";
 import { getDriveDisplayName, getHumanHealthVerdict } from "../utils/plainEnglish";
 import { BezelCard } from "../components/ui/BezelCard";
@@ -58,6 +61,22 @@ function getPrimaryVolume(drive: DriveDevice, volumes: VolumeInfo[]): VolumeInfo
     drive.volumes?.[0] ??
     volumes.find((v) => v.hardware_uid === drive.hardware_uid)
   );
+}
+
+function getPlutoHeaderColor(status: string): string {
+  const s = status.toUpperCase();
+  if (s === "CRITICAL" || s === "ERROR" || s === "ACTION NEEDED") return "bg-[#ff5722]";
+  if (s.includes("WARN") || s === "DEGRADED") return "bg-[#ff9800]";
+  if (s === "HEALTHY" || s === "ONLINE" || s === "OK") return "bg-[#1ed085]";
+  if (s === "DISCONNECTED" || s === "OFFLINE") return "bg-slate-600";
+  return "bg-[#2196f3]";
+}
+
+function getBarColor(usedPct: number | null, status: string): string {
+  const s = status.toUpperCase();
+  if (s === "CRITICAL" || (usedPct !== null && usedPct >= 90)) return "bg-[#ff5722]";
+  if (s.includes("WARN") || (usedPct !== null && usedPct >= 80)) return "bg-[#ff9800]";
+  return "bg-[#1ed085]";
 }
 
 export function OverviewView({
@@ -100,14 +119,14 @@ export function OverviewView({
     }
   };
 
-  const handleGenerateReport = async () => {
+  const handleQuickExport = async () => {
     setExporting(true);
     setActionNotice(null);
     try {
       await apiClient.generateReport("both");
       setActionNotice({
         kind: "success",
-        text: "Generated daily CSV and HTML health reports in reports/.",
+        text: "Daily CSV & HTML health report saved in reports/.",
       });
     } catch (err) {
       setActionNotice({
@@ -119,40 +138,45 @@ export function OverviewView({
     }
   };
 
-  // Spotlight E: Foxin FX 512 Pro if present, otherwise first drive
+  const activeAlerts = alerts.filter((a) => a.status.toUpperCase() === "ACTIVE");
+  const healthyDrivesCount = drives.filter((d) => {
+    const rep = healthMap[d.hardware_uid] ?? d.health;
+    const st = (rep?.overall_status ?? "").toUpperCase();
+    return st === "HEALTHY" || st === "OK";
+  }).length;
+  const runningWorkers = workers.filter((w) => w.running).length;
+  const latestPoll = workers
+    .map((w) => w.last_success_utc)
+    .filter((v): v is string => Boolean(v))
+    .sort()
+    .pop();
+
   const sortedDrives = [...drives].sort((a, b) => {
-    const la = getDriveLetter(a, volumes);
-    const lb = getDriveLetter(b, volumes);
-    if (la === "E") return -1;
-    if (lb === "E") return 1;
-    return la.localeCompare(lb);
+    const rank = (d: DriveDevice) => {
+      const rep = healthMap[d.hardware_uid] ?? d.health;
+      const st = (rep?.overall_status ?? "UNKNOWN").toUpperCase();
+      if (st === "CRITICAL" || st === "ERROR") return 0;
+      if (st.includes("WARN") || st === "DEGRADED") return 1;
+      if (!d.is_connected) return 2;
+      if (st === "HEALTHY") return 3;
+      return 4;
+    };
+    return rank(a) - rank(b);
   });
 
-  const spotlightDrive = sortedDrives[0];
-  const secondaryDrives = sortedDrives.slice(1);
-  const activeAlerts = alerts.filter((a) => a.status === "ACTIVE");
-
   return (
-    <section className="space-y-8 animate-fade-up">
-      {/* Header Row */}
-      <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-        <div>
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em] text-zinc-400">
-            <Pulse size={12} weight="regular" className="text-emerald-400" />
-            Drive Health Monitor
-          </span>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-zinc-50 md:text-4xl">
-            Your storage drives
-          </h1>
-          <p className="mt-1.5 max-w-[65ch] text-sm leading-relaxed text-zinc-400">
-            Live health, temperature, and space monitoring for your internal and external drives.
-          </p>
+    <section className="space-y-6 animate-fade-up">
+      {/* Toolbar Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="text-xs text-[#58718a]">
+          {latestPoll
+            ? `Last telemetry sync: ${formatShortTime(latestPoll)}`
+            : "Waiting for initial telemetry cycle"}
         </div>
-
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <HapticButton
             variant="secondary"
-            onClick={handleGenerateReport}
+            onClick={handleQuickExport}
             disabled={exporting}
             icon={<FileText size={14} weight="regular" />}
           >
@@ -162,342 +186,369 @@ export function OverviewView({
             variant="primary"
             onClick={handleTriggerDiscovery}
             disabled={discovering}
-            icon={<ArrowsClockwise size={14} weight="regular" className={discovering ? "animate-spin" : ""} />}
+            icon={
+              <ArrowsClockwise
+                size={14}
+                weight="bold"
+                className={discovering ? "animate-spin" : ""}
+              />
+            }
           >
-            {discovering ? "Polling..." : "Refresh now"}
+            {discovering ? "Refreshing..." : "Refresh now"}
           </HapticButton>
         </div>
       </div>
 
-      {error ? (
-        <ErrorBanner title="Telemetry sync error" message={error} onRetry={onRefresh} />
-      ) : null}
+      {error ? <ErrorBanner title="Telemetry sync error" message={error} onRetry={onRefresh} /> : null}
 
       {actionNotice ? (
         <div
           role="status"
-          aria-live="polite"
-          className={`flex items-center gap-2.5 rounded-2xl border px-4 py-3 text-xs ${
+          className={`flex items-center justify-between rounded-[6px] border px-4 py-3 text-xs font-medium ${
             actionNotice.kind === "success"
-              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-              : "border-rose-500/30 bg-rose-500/10 text-rose-200"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-rose-200 bg-rose-50 text-rose-800"
           }`}
         >
-          <CheckCircle size={16} weight="regular" className="shrink-0" />
           <span>{actionNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            className="text-xs font-semibold underline-offset-2 hover:underline"
+          >
+            Dismiss
+          </button>
         </div>
       ) : null}
 
-      {/* Asymmetrical Bento Grid */}
-      {loading && drives.length === 0 ? (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
-          <SkeletonBlock className="h-80 md:col-span-7" />
-          <div className="space-y-6 md:col-span-5">
-            <SkeletonBlock className="h-36" />
-            <SkeletonBlock className="h-36" />
+      {/* Row 1: 4 Pluto Counter Cards */}
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <BezelCard innerClassName="flex items-center gap-4 px-5 py-5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-amber-50 text-[#ff9800]">
+            <HardDrive size={28} weight="duotone" />
           </div>
+          <div>
+            <p className="font-mono text-2xl font-semibold tabular-nums text-[#15283c]">
+              {drives.length}
+            </p>
+            <p className="text-xs font-medium text-[#58718a]">Monitored Drives</p>
+          </div>
+        </BezelCard>
+
+        <BezelCard innerClassName="flex items-center gap-4 px-5 py-5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-[#1ed085]">
+            <ShieldCheck size={28} weight="duotone" />
+          </div>
+          <div>
+            <p className="font-mono text-2xl font-semibold tabular-nums text-[#15283c]">
+              {healthyDrivesCount}
+            </p>
+            <p className="text-xs font-medium text-[#58718a]">Healthy Drives</p>
+          </div>
+        </BezelCard>
+
+        <BezelCard innerClassName="flex items-center gap-4 px-5 py-5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-rose-50 text-[#ff5722]">
+            <BellRinging size={28} weight="duotone" />
+          </div>
+          <div>
+            <p className="font-mono text-2xl font-semibold tabular-nums text-[#15283c]">
+              {activeAlerts.length}
+            </p>
+            <p className="text-xs font-medium text-[#58718a]">Active Alerts</p>
+          </div>
+        </BezelCard>
+
+        <BezelCard innerClassName="flex items-center gap-4 px-5 py-5">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-sky-50 text-[#2196f3]">
+            <Pulse size={28} weight="duotone" />
+          </div>
+          <div>
+            <p className="font-mono text-2xl font-semibold tabular-nums text-[#15283c]">
+              {runningWorkers}/{workers.length}
+            </p>
+            <p className="text-xs font-medium text-[#58718a]">Active Collectors</p>
+          </div>
+        </BezelCard>
+      </div>
+
+      {/* Row 2: Drive Inventory Cards (Pluto Colored-Header Style) */}
+      {loading && drives.length === 0 ? (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <SkeletonBlock className="h-56" />
+          <SkeletonBlock className="h-56" />
+          <SkeletonBlock className="h-56" />
         </div>
       ) : drives.length === 0 ? (
         <EmptyState
-          icon={<HardDrive size={22} weight="light" />}
-          title="No storage devices discovered"
-          description="Run hardware discovery to inspect connected internal NVMe and external USB drives."
+          icon={<HardDrive size={22} weight="regular" />}
+          title="No storage drives discovered yet"
+          description="Run hardware discovery to inspect local NVMe and USB drives."
           action={
-            <HapticButton
-              onClick={handleTriggerDiscovery}
-              icon={<ArrowsClockwise size={14} weight="regular" />}
-            >
-              Run discovery
-            </HapticButton>
+            <HapticButton onClick={handleTriggerDiscovery}>Discover drives</HapticButton>
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
-          {/* Primary Spotlight Card (7 cols) */}
-          {spotlightDrive ? (
-            <div className="md:col-span-7">
-              {(() => {
-                const letter = getDriveLetter(spotlightDrive, volumes);
-                const vol = getPrimaryVolume(spotlightDrive, volumes);
-                const health = spotlightDrive.health ?? healthMap[spotlightDrive.hardware_uid];
-                const smart = spotlightDrive.latest_smart;
-                const tempC = smart?.temperature_c ?? spotlightDrive.temperature_c ?? null;
-                const wearPct = smart?.wear_pct ?? spotlightDrive.wear_pct ?? null;
-                const status = health?.overall_status ?? (spotlightDrive.is_connected ? "UNKNOWN" : "OFFLINE");
-                const driveAlerts = activeAlerts.filter((a) => a.drive_letter === letter || a.hardware_uid === spotlightDrive.hardware_uid);
-                const verdict = getHumanHealthVerdict(status, driveAlerts, Boolean(spotlightDrive.is_connected));
-                const tone = getStatusTone(status);
-                const usedPct = vol?.used_pct ?? null;
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+          {sortedDrives.map((drive) => {
+            const letter = getDriveLetter(drive, volumes);
+            const vol = getPrimaryVolume(drive, volumes);
+            const rep = healthMap[drive.hardware_uid] ?? drive.health;
+            const status = rep?.overall_status ?? "UNKNOWN";
+            const driveAlerts = activeAlerts.filter(
+              (a) =>
+                a.hardware_uid === drive.hardware_uid ||
+                (letter !== "?" && a.drive_letter?.replace(":", "").toUpperCase() === letter.toUpperCase()),
+            );
+            const verdict = getHumanHealthVerdict(
+              status,
+              driveAlerts,
+              Boolean(drive.is_connected),
+            );
+            const temp =
+              drive.latest_smart?.temperature_c ?? drive.temperature_c ?? null;
+            const totalBytes = vol?.total_bytes ?? drive.size_bytes ?? null;
+            const freeBytes = vol?.free_bytes ?? null;
+            const usedPct =
+              vol?.used_pct ??
+              (totalBytes && freeBytes !== null
+                ? Number((((totalBytes - freeBytes) / totalBytes) * 100).toFixed(1))
+                : null);
+            const headerColor = getPlutoHeaderColor(
+              drive.is_connected ? status : "DISCONNECTED",
+            );
 
-                return (
-                  <BezelCard
-                    accentRing={tone.ring}
-                    className="h-full"
-                    innerClassName="flex flex-col justify-between p-6 md:p-8"
-                  >
-                    <div>
-                      <div className="flex flex-wrap items-start justify-between gap-4">
-                        <div className="flex items-center gap-3.5">
-                          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] font-mono text-lg font-semibold text-zinc-100">
-                            {letter}:
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-2">
-                              <span className="text-[10px] font-medium uppercase tracking-[0.18em] text-zinc-500">
-                                {spotlightDrive.model || "Priority Drive"}
-                              </span>
-                            </div>
-                            <h2 className="mt-0.5 text-xl font-semibold tracking-tight text-zinc-50">
-                              {getDriveDisplayName(spotlightDrive, volumes)}
-                            </h2>
-                          </div>
-                        </div>
-                        <StatusBadge status={verdict.label} pulse={Boolean(spotlightDrive.is_connected)} />
-                      </div>
-
-                      <p className="mt-4 text-sm leading-relaxed text-zinc-300">
-                        {verdict.summary}
+            return (
+              <div
+                key={drive.hardware_uid}
+                className="pluto-card flex flex-col overflow-hidden transition hover:shadow-[0_10px_28px_rgba(21,40,60,0.1)]"
+              >
+                {/* Colored Pluto Card Header */}
+                <div className={`${headerColor} flex items-center justify-between gap-2 px-5 py-4 text-white`}>
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20 font-mono text-sm font-bold text-white">
+                      {letter}:
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm font-semibold text-white">
+                        {getDriveDisplayName(drive, volumes)}
+                      </h3>
+                      <p className="truncate text-[11px] text-white/85">
+                        {drive.bus_type ?? "Unknown"} · {drive.model || "Physical Disk"}
                       </p>
-                      {verdict.actionHint ? (
-                        <div className="mt-3 rounded-xl border border-amber-500/20 bg-amber-500/[0.07] px-3.5 py-2.5 text-xs text-amber-100">
-                          <span className="font-semibold text-amber-300">What to do next: </span>
-                          {verdict.actionHint}
-                        </div>
-                      ) : null}
-
-                      {/* Key Telemetry Metrics (only show exposed metrics) */}
-                      <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                        <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
-                          <span className="text-[11px] text-zinc-500">Status</span>
-                          <p className="mt-1 font-mono text-sm font-medium tabular-nums text-zinc-100">
-                            {spotlightDrive.is_connected ? "Connected" : "Unplugged"}
-                          </p>
-                          <span className="font-mono text-[10px] text-zinc-500">
-                            {spotlightDrive.bus_type || "Storage"}
-                          </span>
-                        </div>
-                        {tempC !== null ? (
-                          <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
-                            <span className="text-[11px] text-zinc-500">Temperature</span>
-                            <p className="mt-1 flex items-center gap-1.5 font-mono text-sm font-medium tabular-nums text-zinc-100">
-                              <ThermometerSimple size={14} weight="regular" className="text-zinc-400" />
-                              {formatMetric(tempC, " C", 0)}
-                            </p>
-                            <span className="font-mono text-[10px] text-zinc-500">
-                              Live sensor
-                            </span>
-                          </div>
-                        ) : null}
-                        <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
-                          <span className="text-[11px] text-zinc-500">Free Space</span>
-                          <p className="mt-1 font-mono text-sm font-medium tabular-nums text-zinc-100">
-                            {formatBytes(vol?.free_bytes)}
-                          </p>
-                          <span className="font-mono text-[10px] text-zinc-500">
-                            of {formatBytes(vol?.total_bytes ?? spotlightDrive.size_bytes)}
-                          </span>
-                        </div>
-                        {wearPct !== null ? (
-                          <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
-                            <span className="text-[11px] text-zinc-500">SSD Health</span>
-                            <p className="mt-1 font-mono text-sm font-medium tabular-nums text-zinc-100">
-                              {Math.max(0, 100 - wearPct).toFixed(0)}%
-                            </p>
-                            <span className="font-mono text-[10px] text-zinc-500">
-                              {formatMetric(wearPct, "% wear", 0)}
-                            </span>
-                          </div>
-                        ) : null}
-                      </div>
-
-                      {/* Capacity Bar */}
-                      <div className="mt-6">
-                        <div className="mb-2 flex items-center justify-between text-xs">
-                          <span className="text-zinc-400">
-                            Volume {vol?.label ? `${vol.label} (${vol.filesystem ?? "FS"})` : "allocation"}
-                          </span>
-                          <span className="font-mono tabular-nums text-zinc-300">
-                            {usedPct !== null ? `${usedPct.toFixed(1)}% used` : "N/A"}
-                          </span>
-                        </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                          <div
-                            className="h-full rounded-full bg-emerald-500/80 transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)]"
-                            style={{ width: `${Math.min(Math.max(usedPct ?? 0, 0), 100)}%` }}
-                          />
-                        </div>
-                      </div>
                     </div>
-
-                    <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.06] pt-5">
-                      <div className="font-mono text-[11px] tabular-nums text-zinc-500">
-                        Last seen {formatUtcToLocal(spotlightDrive.last_seen_utc)}
-                      </div>
-                      <HapticButton
-                        variant="secondary"
-                        onClick={() => onSelectDrive(spotlightDrive.hardware_uid)}
-                        icon={<ArrowUpRight size={14} weight="regular" />}
-                      >
-                        Inspect diagnostics
-                      </HapticButton>
-                    </div>
-                  </BezelCard>
-                );
-              })()}
-            </div>
-          ) : null}
-
-          {/* Secondary Stacked Drives (5 cols) */}
-          <div className="flex flex-col gap-6 md:col-span-5">
-            {secondaryDrives.map((drive) => {
-              const letter = getDriveLetter(drive, volumes);
-              const vol = getPrimaryVolume(drive, volumes);
-              const health = drive.health ?? healthMap[drive.hardware_uid];
-              const smart = drive.latest_smart;
-              const status = health?.overall_status ?? (drive.is_connected ? "UNKNOWN" : "OFFLINE");
-              const usedPct = vol?.used_pct ?? null;
-
-              return (
-                <BezelCard
-                  key={drive.hardware_uid}
-                  innerClassName="flex flex-col justify-between p-5"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] font-mono text-sm font-semibold text-zinc-100">
-                        {letter}:
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="truncate text-sm font-semibold text-zinc-100">
-                          {getDriveDisplayName(drive, volumes)}
-                        </h3>
-                        <p className="flex items-center gap-1.5 font-mono text-[11px] text-zinc-500">
-                          {drive.bus_type === "USB" ? <Usb size={12} weight="regular" /> : <HardDrive size={12} weight="regular" />}
-                          <span>{drive.model || drive.bus_type || "Storage"}</span>
-                        </p>
-                      </div>
-                    </div>
-                    <StatusBadge status={status} />
                   </div>
+                  <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+                    {verdict.label}
+                  </span>
+                </div>
 
-                  <div className="mt-4 grid grid-cols-3 gap-2 font-mono text-xs tabular-nums">
+                {/* White Lower Metrics */}
+                <div className="flex flex-1 flex-col justify-between p-5">
+                  <div className="grid grid-cols-3 gap-3 border-b border-slate-100 pb-4 text-center">
                     <div>
-                      <span className="block font-sans text-[10px] text-zinc-500">Free</span>
-                      <span className="text-zinc-200">{formatBytes(vol?.free_bytes)}</span>
+                      <p className="text-[11px] font-medium text-[#58718a]">Free</p>
+                      <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#15283c]">
+                        {formatBytes(freeBytes)}
+                      </p>
+                    </div>
+                    <div className="border-x border-slate-100">
+                      <p className="text-[11px] font-medium text-[#58718a]">Temp</p>
+                      <p className="mt-0.5 flex items-center justify-center gap-1 font-mono text-sm font-bold tabular-nums text-[#15283c]">
+                        <ThermometerSimple size={13} className="text-[#ff5722]" />
+                        {formatMetric(temp, "°C")}
+                      </p>
                     </div>
                     <div>
-                      <span className="block font-sans text-[10px] text-zinc-500">Temp</span>
-                      <span className="text-zinc-200">
-                        {formatMetric(smart?.temperature_c ?? drive.temperature_c, " C", 0)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block font-sans text-[10px] text-zinc-500">Used</span>
-                      <span className="text-zinc-200">
+                      <p className="text-[11px] font-medium text-[#58718a]">Used</p>
+                      <p className="mt-0.5 font-mono text-sm font-bold tabular-nums text-[#15283c]">
                         {usedPct !== null ? `${usedPct.toFixed(1)}%` : "N/A"}
-                      </span>
+                      </p>
                     </div>
                   </div>
 
-                  <div className="mt-4 flex items-center justify-between border-t border-white/[0.06] pt-3">
-                    <span className="truncate font-mono text-[11px] text-zinc-500">
-                      {health?.headline_reason ?? "Monitoring active"}
+                  <p className="mt-3 text-xs leading-relaxed text-[#58718a]">
+                    {verdict.summary}
+                  </p>
+
+                  <div className="mt-4 flex items-center justify-between pt-2">
+                    <span className="flex items-center gap-1.5 text-[11px] text-[#58718a]">
+                      {drive.bus_type?.toUpperCase() === "USB" ? (
+                        <Usb size={13} className="text-[#2196f3]" />
+                      ) : (
+                        <HardDrive size={13} className="text-[#1ed085]" />
+                      )}
+                      {drive.is_connected ? "Connected" : "Disconnected"}
                     </span>
                     <button
                       type="button"
                       onClick={() => onSelectDrive(drive.hardware_uid)}
-                      className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-emerald-400 transition hover:text-emerald-300"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#2196f3] transition hover:text-[#15283c]"
                     >
-                      <span>Details</span>
-                      <ArrowUpRight size={13} weight="regular" />
+                      Details
+                      <ArrowUpRight size={13} weight="bold" />
                     </button>
                   </div>
-                </BezelCard>
-              );
-            })}
-
-            {/* Active Incidents Summary Tile */}
-            <BezelCard innerClassName="flex items-center justify-between p-5">
-              <div>
-                <span className="text-[11px] uppercase tracking-[0.16em] text-zinc-500">
-                  Active incidents
-                </span>
-                <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-zinc-100">
-                  {activeAlerts.length}
-                </p>
+                </div>
               </div>
-              <HapticButton
-                variant={activeAlerts.length > 0 ? "danger" : "secondary"}
-                onClick={onOpenAlerts}
-                icon={<ArrowUpRight size={14} weight="regular" />}
-              >
-                Review alerts
-              </HapticButton>
-            </BezelCard>
-          </div>
+            );
+          })}
         </div>
       )}
 
-      {/* Compact Protection Status Strip (Technical workers collapsed by default) */}
-      <BezelCard innerClassName="p-4 md:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse-soft" />
-            <div>
-              <h2 className="text-xs font-semibold text-zinc-100">
-                Continuous read-only protection active
-              </h2>
-              <p className="text-[11px] text-zinc-500">
-                All monitoring data and reports are stored safely on C: — never written to E: or F:.
-              </p>
-            </div>
+      {/* Row 3: Pluto 2-Column Split (Progress Bar Card + Dark-Header Updates Card) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Left: Progress Bar Card */}
+        <BezelCard innerClassName="p-6">
+          <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-3">
+            <h3 className="text-[16px] font-semibold text-[#15283c]">
+              Storage Capacity &amp; Utilization
+            </h3>
+            <span className="text-xs font-medium text-[#58718a]">
+              {drives.length} drives
+            </span>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowWorkers((v) => !v)}
-            className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] font-medium text-zinc-300 transition hover:bg-white/[0.07]"
-          >
-            {showWorkers ? "Hide technical status" : "Technical status"}
-          </button>
-        </div>
 
-        {showWorkers ? (
-          workers.length === 0 ? (
-            <p className="mt-4 text-xs text-zinc-500">Worker telemetry unavailable.</p>
-          ) : (
-            <div className="mt-4 grid grid-cols-1 gap-3 border-t border-white/[0.06] pt-4 sm:grid-cols-2 lg:grid-cols-4">
-              {workers.map((w) => (
-                <div
-                  key={w.name}
-                  className="flex flex-col justify-between rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-medium text-zinc-200">{w.name}</span>
-                    <span
-                      className={`h-2 w-2 rounded-full ${
-                        w.last_error
-                          ? "bg-amber-400"
-                          : w.running
-                            ? "bg-emerald-400 animate-pulse-soft"
-                            : "bg-rose-400"
-                      }`}
+          <div className="space-y-4">
+            {sortedDrives.map((drive) => {
+              const vol = getPrimaryVolume(drive, volumes);
+              const rep = healthMap[drive.hardware_uid] ?? drive.health;
+              const status = rep?.overall_status ?? "UNKNOWN";
+              const totalBytes = vol?.total_bytes ?? drive.size_bytes ?? null;
+              const freeBytes = vol?.free_bytes ?? null;
+              const usedPct =
+                vol?.used_pct ??
+                (totalBytes && freeBytes !== null
+                  ? Number((((totalBytes - freeBytes) / totalBytes) * 100).toFixed(1))
+                  : null);
+              const clampedPct = usedPct !== null ? Math.max(0, Math.min(100, usedPct)) : 0;
+              const barColor = getBarColor(usedPct, status);
+
+              return (
+                <div key={drive.hardware_uid}>
+                  <div className="mb-1.5 flex items-center justify-between text-xs">
+                    <span className="font-medium text-[#15283c]">
+                      {getDriveDisplayName(drive, volumes)}
+                    </span>
+                    <span className="font-mono font-semibold tabular-nums text-[#58718a]">
+                      {usedPct !== null ? `${usedPct.toFixed(1)}% used` : "N/A"}
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${barColor}`}
+                      style={{ width: `${clampedPct}%` }}
                     />
                   </div>
-                  <div className="mt-2 flex items-center justify-between font-mono text-[11px] tabular-nums text-zinc-500">
-                    <span>Every {w.interval_sec}s</span>
-                    <span>OK {formatShortTime(w.last_success_utc)}</span>
-                  </div>
-                  {w.last_error ? (
-                    <p className="mt-1.5 truncate font-mono text-[10px] text-amber-400" title={w.last_error}>
-                      Err ({w.error_count}): {w.last_error}
-                    </p>
-                  ) : null}
                 </div>
-              ))}
+              );
+            })}
+          </div>
+        </BezelCard>
+
+        {/* Right: Pluto Dark-Header Updates / Active Alerts Card */}
+        <div className="pluto-card overflow-hidden">
+          <div className="pluto-dash-head flex items-center justify-between px-6 py-4 text-white">
+            <div className="flex items-center gap-2.5">
+              <BellRinging size={18} weight="fill" className="text-[#1ed085]" />
+              <h3 className="text-[16px] font-medium text-white">
+                Active Incidents &amp; Updates
+              </h3>
             </div>
-          )
-        ) : null}
-      </BezelCard>
+            <button
+              type="button"
+              aria-label="View all alerts"
+              onClick={onOpenAlerts}
+              className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1ed085] text-white shadow transition hover:bg-[#19b874]"
+            >
+              <Plus size={16} weight="bold" />
+            </button>
+          </div>
+
+          <div className="p-5">
+            {activeAlerts.length === 0 ? (
+              <div className="flex items-center gap-3 rounded-[6px] bg-emerald-50 p-4 text-xs text-emerald-800">
+                <CheckCircle size={20} weight="fill" className="shrink-0 text-[#1ed085]" />
+                <span>All monitored drives are operating within configured thresholds.</span>
+              </div>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {activeAlerts.slice(0, 4).map((alert) => {
+                  const isCrit = alert.severity.toUpperCase() === "CRITICAL";
+                  return (
+                    <li
+                      key={alert.alert_key}
+                      className={`flex items-start justify-between gap-3 border-l-4 py-3 pl-3 ${
+                        isCrit ? "border-[#ff5722]" : "border-[#ff9800]"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-[#15283c]">
+                          {alert.title}
+                        </p>
+                        <p className="mt-0.5 line-clamp-1 text-[11px] text-[#58718a]">
+                          {alert.message}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-mono text-[10px] text-[#58718a]">
+                        {formatShortTime(alert.last_seen_utc)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <div className="mt-4 flex items-center justify-between pt-2">
+              <button
+                type="button"
+                onClick={() => setShowWorkers((v) => !v)}
+                className="text-xs font-medium text-[#58718a] hover:text-[#15283c]"
+              >
+                {showWorkers ? "Hide collectors" : "Show collector status"}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenAlerts}
+                className="rounded-[4px] bg-[#1ed085] px-4 py-2 text-xs font-medium text-white transition hover:bg-[#19b874]"
+              >
+                Read More
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Collapsible Collector Health Strip */}
+      {showWorkers ? (
+        <BezelCard innerClassName="p-5">
+          <h3 className="mb-3 text-sm font-semibold text-[#15283c]">
+            Background Telemetry Collectors
+          </h3>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {workers.map((w) => (
+              <div
+                key={w.name}
+                className="rounded-[4px] border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold capitalize text-[#15283c]">{w.name}</span>
+                  <StatusBadge status={w.last_error ? "ERROR" : w.running ? "ONLINE" : "OFFLINE"} />
+                </div>
+                <p className="mt-1 font-mono text-[11px] text-[#58718a]">
+                  Last: {w.last_success_utc ? formatUtcToLocal(w.last_success_utc) : "Pending"}
+                </p>
+                {w.last_error ? (
+                  <p className="mt-1 flex items-center gap-1 text-[11px] text-rose-700">
+                    <WarningCircle size={12} />
+                    <span className="truncate">{w.last_error}</span>
+                  </p>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </BezelCard>
+      ) : null}
     </section>
   );
 }

@@ -3,8 +3,11 @@ import {
   BellRinging,
   ClockCounterClockwise,
   HardDrives,
+  List,
   Pulse,
+  Question,
   SlidersHorizontal,
+  X,
 } from "@phosphor-icons/react";
 import type { WorkerStatus } from "../types/api";
 
@@ -15,18 +18,21 @@ interface FloatingNavProps {
   onNavigate: (route: NavRoute) => void;
   workers: WorkerStatus[];
   activeAlertCount: number;
+  sidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
 }
 
 const NAV_ITEMS: Array<{
   id: NavRoute;
   label: string;
   icon: typeof Pulse;
+  iconColor: string;
 }> = [
-  { id: "overview", label: "Overview", icon: Pulse },
-  { id: "diagnostics", label: "Drive Health", icon: HardDrives },
-  { id: "events", label: "Activity Log", icon: ClockCounterClockwise },
-  { id: "alerts", label: "Alerts", icon: BellRinging },
-  { id: "settings", label: "Settings", icon: SlidersHorizontal },
+  { id: "overview", label: "Dashboard", icon: Pulse, iconColor: "text-[#ff9800]" },
+  { id: "diagnostics", label: "Drive Health", icon: HardDrives, iconColor: "text-[#2196f3]" },
+  { id: "events", label: "Activity Log", icon: ClockCounterClockwise, iconColor: "text-[#9c27b0]" },
+  { id: "alerts", label: "Alerts", icon: BellRinging, iconColor: "text-[#e91e63]" },
+  { id: "settings", label: "Settings & Reports", icon: SlidersHorizontal, iconColor: "text-[#ff5722]" },
 ];
 
 export function FloatingNav({
@@ -34,141 +40,195 @@ export function FloatingNav({
   onNavigate,
   workers,
   activeAlertCount,
+  sidebarCollapsed = false,
+  onToggleSidebar,
 }: FloatingNavProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const runningCount = workers.filter((w) => w.running).length;
   const erroredCount = workers.filter((w) => Boolean(w.last_error)).length;
-  const heartbeatColor =
+  const statusLabel =
     workers.length === 0
-      ? "bg-zinc-500"
+      ? "Connecting"
       : erroredCount > 0
-        ? "bg-amber-400"
+        ? "Degraded"
         : runningCount > 0
-          ? "bg-emerald-400"
-          : "bg-rose-400";
+          ? "Online"
+          : "Paused";
+  const statusDot =
+    workers.length === 0
+      ? "bg-slate-400"
+      : erroredCount > 0
+        ? "bg-[#ff9800]"
+        : runningCount > 0
+          ? "bg-[#1ed085]"
+          : "bg-[#ff5722]";
+
+  const handleNavClick = (route: NavRoute) => {
+    onNavigate(route);
+    setMobileOpen(false);
+  };
 
   return (
     <>
-      <header className="sticky top-4 z-40 mx-auto w-full max-w-[1400px] px-4">
-        <nav
-          aria-label="Primary navigation"
-          className="mx-auto flex max-w-full items-center justify-between gap-2 rounded-full border border-white/10 bg-[#09090B]/85 p-1.5 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.85)] backdrop-blur-xl md:max-w-fit md:gap-2 lg:gap-4"
-        >
+      {/* Fixed Pluto Topbar */}
+      <header
+        className={`fixed inset-x-0 top-0 z-30 flex h-[60px] items-center justify-between bg-[#15283c] text-white shadow-sm transition-all duration-300 ${
+          sidebarCollapsed ? "lg:pl-[80px]" : "lg:pl-[260px]"
+        }`}
+      >
+        <div className="flex items-center">
+          {/* Orange sidebar toggle button (desktop collapse / mobile drawer) */}
+          <button
+            type="button"
+            aria-label={mobileOpen ? "Close menu" : "Toggle sidebar"}
+            onClick={() => {
+              if (window.innerWidth < 1024) {
+                setMobileOpen((v) => !v);
+              } else {
+                onToggleSidebar?.();
+              }
+            }}
+            className="flex h-[60px] w-[62px] items-center justify-center bg-[#ff5722] text-white transition hover:bg-[#e64a19]"
+          >
+            {mobileOpen ? <X size={20} weight="bold" /> : <List size={22} weight="bold" />}
+          </button>
+
           {/* Brand mark */}
           <button
             type="button"
-            onClick={() => onNavigate("overview")}
-            className="flex items-center gap-2.5 rounded-full py-1.5 pl-3 pr-2 text-left transition hover:bg-white/[0.04]"
+            onClick={() => handleNavClick("overview")}
+            className="flex items-center gap-2.5 px-4 py-2 text-left transition hover:opacity-90"
           >
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/15 ring-1 ring-emerald-500/30">
-              <span className={`h-2 w-2 rounded-full ${heartbeatColor} animate-pulse-soft`} />
+            <span className="flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#ff5722] bg-[#214162]">
+              <span className={`h-2.5 w-2.5 rounded-full ${statusDot}`} />
             </span>
-            <span className="whitespace-nowrap text-xs font-semibold tracking-tight text-zinc-100">
-              SSD Monitor
-            </span>
+            <span className="text-lg font-bold tracking-tight text-white">SSD Monitor</span>
+          </button>
+        </div>
+
+        {/* Right topbar icons & status chip */}
+        <div className="flex items-center gap-2 pr-0">
+          <button
+            type="button"
+            aria-label="Open Alerts"
+            onClick={() => handleNavClick("alerts")}
+            className="relative flex h-9 w-9 items-center justify-center rounded-full text-white/90 transition hover:bg-white/10"
+          >
+            <BellRinging size={19} weight="regular" />
+            {activeAlertCount > 0 ? (
+              <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#ff5722] px-1 text-[10px] font-semibold text-white">
+                {activeAlertCount}
+              </span>
+            ) : null}
           </button>
 
-          {/* Desktop pill routes */}
-          <div className="hidden items-center gap-0.5 md:flex lg:gap-1">
+          <button
+            type="button"
+            aria-label="Open Settings"
+            onClick={() => handleNavClick("settings")}
+            className="hidden h-9 w-9 items-center justify-center rounded-full text-white/90 transition hover:bg-white/10 sm:flex"
+          >
+            <Question size={19} weight="regular" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleNavClick("diagnostics")}
+            className="ml-2 flex h-[60px] items-center gap-2.5 bg-[#ff5722] px-4 text-xs font-medium text-white transition hover:bg-[#e64a19]"
+          >
+            <span className={`h-2 w-2 rounded-full bg-white`} />
+            <span className="hidden sm:inline">Local Telemetry</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Mobile backdrop */}
+      {mobileOpen ? (
+        <div
+          aria-hidden="true"
+          onClick={() => setMobileOpen(false)}
+          className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+        />
+      ) : null}
+
+      {/* Fixed Pluto Sidebar */}
+      <aside
+        aria-label="Primary navigation"
+        className={`pluto-sidebar-bg fixed inset-y-0 left-0 z-40 flex flex-col text-white shadow-[0_0_8px_rgba(0,0,0,0.35)] transition-all duration-300 ${
+          sidebarCollapsed ? "lg:w-[80px]" : "lg:w-[260px]"
+        } ${mobileOpen ? "w-[260px] translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+      >
+        {/* User / System Profile Block */}
+        <div className="bg-[#214162]/95 px-5 py-4">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-[#1ed085]/50 bg-[#15283c] text-white shadow-inner">
+              <HardDrives size={22} weight="duotone" className="text-[#1ed085]" />
+            </div>
+            {!sidebarCollapsed || mobileOpen ? (
+              <div className="min-w-0">
+                <h6 className="truncate text-[15px] font-semibold text-white">Windows Host</h6>
+                <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-[#1ed085]">
+                  <span className={`h-2.5 w-2.5 rounded-full ${statusDot} animate-pulse`} />
+                  <span>{statusLabel}</span>
+                </p>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Section Header */}
+        <div className="border-b border-[#ff5722] bg-[#15283c]/95 px-6 py-3.5">
+          {!sidebarCollapsed || mobileOpen ? (
+            <h4 className="text-sm font-medium tracking-wide text-white">General</h4>
+          ) : (
+            <h4 className="text-center text-xs font-semibold text-white">NAV</h4>
+          )}
+        </div>
+
+        {/* Navigation Links */}
+        <nav className="flex-1 overflow-y-auto py-3">
+          <ul className="space-y-0.5">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeRoute === item.id;
               return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate(item.id)}
-                  className={`relative flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium transition-all duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] lg:gap-2 lg:px-3.5 ${
-                    isActive
-                      ? "bg-white/10 text-zinc-50 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]"
-                      : "text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-200"
-                  }`}
-                >
-                  <Icon size={15} weight="regular" className="shrink-0" />
-                  <span className="whitespace-nowrap">{item.label}</span>
-                  {item.id === "alerts" && activeAlertCount > 0 ? (
-                    <span className="ml-0.5 rounded-full bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-rose-300 ring-1 ring-rose-500/30">
-                      {activeAlertCount}
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleNavClick(item.id)}
+                    title={item.label}
+                    className={`flex w-full items-center justify-between px-6 py-3.5 text-left text-[13.5px] font-normal transition ${
+                      isActive
+                        ? "bg-[#214162] font-medium text-white border-l-4 border-[#ff5722] pl-5"
+                        : "text-white/85 hover:bg-white/[0.06] hover:text-white"
+                    }`}
+                  >
+                    <span className="flex items-center gap-4">
+                      <Icon size={19} weight={isActive ? "fill" : "regular"} className={`shrink-0 ${item.iconColor}`} />
+                      {!sidebarCollapsed || mobileOpen ? (
+                        <span className="whitespace-nowrap">{item.label}</span>
+                      ) : null}
                     </span>
-                  ) : null}
-                </button>
+                    {item.id === "alerts" && activeAlertCount > 0 && (!sidebarCollapsed || mobileOpen) ? (
+                      <span className="rounded-full bg-[#ff5722] px-2 py-0.5 text-[10px] font-semibold text-white">
+                        {activeAlertCount}
+                      </span>
+                    ) : null}
+                  </button>
+                </li>
               );
             })}
-          </div>
-
-          {/* Live monitoring status pill */}
-          <div className="hidden items-center gap-2 rounded-full border border-white/[0.07] bg-white/[0.03] px-3 py-1.5 lg:flex">
-            <span className={`h-1.5 w-1.5 rounded-full ${heartbeatColor}`} />
-            <span className="whitespace-nowrap text-[11px] font-medium text-zinc-300">
-              {erroredCount > 0 ? "Check Status" : runningCount > 0 ? "Monitoring Active" : "Paused"}
-            </span>
-          </div>
-
-          {/* Mobile hamburger button with fluid X morph */}
-          <button
-            type="button"
-            aria-label={mobileOpen ? "Close menu" : "Open menu"}
-            aria-expanded={mobileOpen}
-            onClick={() => setMobileOpen((prev) => !prev)}
-            className="relative flex h-9 w-9 items-center justify-center rounded-full bg-white/[0.06] text-zinc-200 ring-1 ring-white/10 md:hidden"
-          >
-            <span
-              className={`absolute h-[1.5px] w-4 bg-current transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                mobileOpen ? "translate-y-0 rotate-45" : "-translate-y-1.5"
-              }`}
-            />
-            <span
-              className={`absolute h-[1.5px] w-4 bg-current transition-opacity duration-200 ${
-                mobileOpen ? "opacity-0" : "opacity-100"
-              }`}
-            />
-            <span
-              className={`absolute h-[1.5px] w-4 bg-current transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                mobileOpen ? "translate-y-0 -rotate-45" : "translate-y-1.5"
-              }`}
-            />
-          </button>
+          </ul>
         </nav>
-      </header>
 
-      {/* Mobile full-screen glass overlay */}
-      {mobileOpen ? (
-        <div className="fixed inset-0 z-30 flex flex-col justify-center bg-[#050505]/92 px-6 backdrop-blur-3xl md:hidden">
-          <div className="mx-auto flex w-full max-w-sm flex-col gap-3">
-            {NAV_ITEMS.map((item, idx) => {
-              const Icon = item.icon;
-              const isActive = activeRoute === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  style={{ animationDelay: `${idx * 45}ms` }}
-                  onClick={() => {
-                    onNavigate(item.id);
-                    setMobileOpen(false);
-                  }}
-                  className={`animate-fade-up flex items-center justify-between rounded-2xl border px-5 py-4 text-left text-base font-medium transition ${
-                    isActive
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-zinc-50"
-                      : "border-white/10 bg-white/[0.03] text-zinc-300"
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <Icon size={20} weight="regular" />
-                    {item.label}
-                  </span>
-                  {item.id === "alerts" && activeAlertCount > 0 ? (
-                    <span className="rounded-full bg-rose-500/20 px-2 py-0.5 font-mono text-xs tabular-nums text-rose-300">
-                      {activeAlertCount}
-                    </span>
-                  ) : null}
-                </button>
-              );
-            })}
+        {/* Bottom worker summary */}
+        {!sidebarCollapsed || mobileOpen ? (
+          <div className="border-t border-white/10 bg-[#15283c]/90 px-6 py-3 text-[11px] text-white/65">
+            {runningCount}/{workers.length || 0} workers active
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </aside>
     </>
   );
 }

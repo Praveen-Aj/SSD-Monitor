@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "./api/client";
+import { FloatingNav, type NavRoute } from "./components/FloatingNav";
+import { AlertsView } from "./views/AlertsView";
+import { DriveDiagnosticsView } from "./views/DriveDiagnosticsView";
+import { EventExplorerView } from "./views/EventExplorerView";
+import { OverviewView } from "./views/OverviewView";
+import { SettingsReportsView } from "./views/SettingsReportsView";
 import type {
   AlertItem,
   DriveDevice,
@@ -7,23 +13,26 @@ import type {
   VolumeInfo,
   WorkerStatus,
 } from "./types/api";
-import { FloatingNav, type NavRoute } from "./components/FloatingNav";
-import { OverviewView } from "./views/OverviewView";
-import { DriveDiagnosticsView } from "./views/DriveDiagnosticsView";
-import { EventExplorerView } from "./views/EventExplorerView";
-import { AlertsView } from "./views/AlertsView";
-import { SettingsReportsView } from "./views/SettingsReportsView";
 
 const VALID_ROUTES: NavRoute[] = ["overview", "diagnostics", "events", "alerts", "settings"];
 
-function getRouteFromHash(): NavRoute {
+const ROUTE_TITLES: Record<NavRoute, string> = {
+  overview: "Dashboard",
+  diagnostics: "Drive Health",
+  events: "Activity Log",
+  alerts: "Alerts",
+  settings: "Settings & Reports",
+};
+
+function parseRouteFromHash(): NavRoute {
   if (typeof window === "undefined") return "overview";
-  const raw = window.location.hash.replace(/^#\/?/, "").toLowerCase();
-  return VALID_ROUTES.includes(raw as NavRoute) ? (raw as NavRoute) : "overview";
+  const raw = window.location.hash.replace(/^#\/?/, "").split("?")[0] as NavRoute;
+  return VALID_ROUTES.includes(raw) ? raw : "overview";
 }
 
 export function App() {
-  const [route, setRouteState] = useState<NavRoute>(() => getRouteFromHash());
+  const [route, setRouteState] = useState<NavRoute>(() => parseRouteFromHash());
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   const setRoute = useCallback((next: NavRoute) => {
     setRouteState(next);
@@ -36,14 +45,15 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const onHashChange = () => setRouteState(getRouteFromHash());
-    window.addEventListener("hashchange", onHashChange);
-    window.addEventListener("popstate", onHashChange);
+    const syncFromHash = () => setRouteState(parseRouteFromHash());
+    window.addEventListener("hashchange", syncFromHash);
+    window.addEventListener("popstate", syncFromHash);
     return () => {
-      window.removeEventListener("hashchange", onHashChange);
-      window.removeEventListener("popstate", onHashChange);
+      window.removeEventListener("hashchange", syncFromHash);
+      window.removeEventListener("popstate", syncFromHash);
     };
   }, []);
+
   const [selectedDriveUid, setSelectedDriveUid] = useState<string | null>(null);
   const [drives, setDrives] = useState<DriveDevice[]>([]);
   const [volumes, setVolumes] = useState<VolumeInfo[]>([]);
@@ -52,6 +62,7 @@ export function App() {
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
   const inFlightRef = useRef(false);
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -126,71 +137,88 @@ export function App() {
   };
 
   return (
-    <div className="relative min-h-[100dvh] bg-[#050505] text-zinc-100">
+    <div className="min-h-[100dvh] bg-[#f8f8f8] text-[#15283c]">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-emerald-500 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-zinc-950"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[4px] focus:bg-[#ff5722] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white"
       >
         Skip to main content
       </a>
-      {/* Subtle fixed hardware grain + radial ambient glow (no scrolling GPU repaints) */}
-      <div
-        aria-hidden="true"
-        className="obsidian-grain pointer-events-none fixed inset-0 z-0 opacity-70"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[420px] bg-[radial-gradient(ellipse_at_top,rgba(16,185,129,0.08),transparent_65%)]"
-      />
 
       <FloatingNav
         activeRoute={route}
         onNavigate={setRoute}
         workers={workers}
         activeAlertCount={activeAlertCount}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
       />
 
-      <main id="main-content" className="relative z-10 mx-auto w-full max-w-[1400px] px-4 pb-20 pt-10 md:px-6 md:pt-12">
-        {route === "overview" ? (
-          <OverviewView
-            drives={drives}
-            volumes={volumes}
-            healthMap={healthMap}
-            workers={workers}
-            alerts={alerts}
-            loading={loading}
-            error={error}
-            onRefresh={refreshCore}
-            onSelectDrive={handleSelectDrive}
-            onOpenAlerts={() => setRoute("alerts")}
-          />
-        ) : null}
+      <main
+        id="main-content"
+        className={`min-h-[100dvh] pt-[60px] transition-all duration-300 ${
+          sidebarCollapsed ? "lg:pl-[80px]" : "lg:pl-[260px]"
+        }`}
+      >
+        {/* Pluto White Page Title Strip */}
+        <div className="bg-white px-6 py-4 shadow-[0_1px_5px_rgba(0,0,0,0.08)] sm:px-8">
+          <div className="mx-auto flex max-w-[1400px] items-center justify-between gap-4">
+            <h2 className="text-[20px] font-medium tracking-tight text-[#15283c]">
+              {ROUTE_TITLES[route]}
+            </h2>
+            <span className="hidden text-xs font-medium text-[#58718a] sm:inline">
+              127.0.0.1:8000 · Local Telemetry
+            </span>
+          </div>
+        </div>
 
-        {route === "diagnostics" ? (
-          <DriveDiagnosticsView
-            drives={drives}
-            volumes={volumes}
-            healthMap={healthMap}
-            selectedUid={selectedDriveUid}
-            onSelectUid={setSelectedDriveUid}
-          />
-        ) : null}
+        {/* Main Workspace Container */}
+        <div className="mx-auto w-full max-w-[1400px] px-4 py-6 sm:px-8">
+          {route === "overview" ? (
+            <OverviewView
+              drives={drives}
+              volumes={volumes}
+              healthMap={healthMap}
+              workers={workers}
+              alerts={alerts}
+              loading={loading}
+              error={error}
+              onRefresh={refreshCore}
+              onSelectDrive={handleSelectDrive}
+              onOpenAlerts={() => setRoute("alerts")}
+            />
+          ) : null}
 
-        {route === "events" ? <EventExplorerView /> : null}
+          {route === "diagnostics" ? (
+            <DriveDiagnosticsView
+              drives={drives}
+              volumes={volumes}
+              healthMap={healthMap}
+              selectedUid={selectedDriveUid}
+              onSelectUid={setSelectedDriveUid}
+            />
+          ) : null}
 
-        {route === "alerts" ? (
-          <AlertsView
-            alerts={alerts}
-            loading={loading}
-            error={error}
-            onRefresh={refreshCore}
-          />
-        ) : null}
+          {route === "events" ? <EventExplorerView /> : null}
 
-        {route === "settings" ? <SettingsReportsView /> : null}
+          {route === "alerts" ? (
+            <AlertsView
+              alerts={alerts}
+              loading={loading}
+              error={error}
+              onRefresh={refreshCore}
+            />
+          ) : null}
+
+          {route === "settings" ? <SettingsReportsView /> : null}
+
+          {/* Pluto Footer Card */}
+          <footer className="mt-8 rounded-[6px] border border-[#e6ebf1] bg-white px-6 py-4 text-center text-xs text-[#58718a] shadow-[0_2px_10px_rgba(21,40,60,0.04)]">
+            SSD Monitor · Local Windows Storage Telemetry &amp; Health Cockpit
+          </footer>
+        </div>
       </main>
     </div>
   );
 }
-
 export default App;

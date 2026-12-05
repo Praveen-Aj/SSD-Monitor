@@ -100,11 +100,11 @@ export function SettingsReportsView() {
   return (
     <section className="space-y-8 animate-fade-up">
       <div>
-        <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em] text-zinc-400">
-          <SlidersHorizontal size={12} weight="regular" className="text-emerald-400" />
+        <span className="inline-flex items-center gap-2 rounded-full border border-[#dce3ec] bg-slate-100 px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em] text-[#58718a]">
+          <SlidersHorizontal size={12} weight="regular" className="text-[#1ed085]" />
           Settings & Reports
         </span>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight text-zinc-50">
+        <h1 className="mt-3 text-3xl font-semibold tracking-tight text-[#15283c]">
           Preferences & health reports
         </h1>
       </div>
@@ -114,7 +114,7 @@ export function SettingsReportsView() {
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200"
+          className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-200"
         >
           <CheckCircle size={16} weight="regular" />
           <span>{notice}</span>
@@ -125,10 +125,10 @@ export function SettingsReportsView() {
       {settings ? (
         <form onSubmit={handleSaveSettings}>
           <BezelCard innerClassName="p-6">
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.06] pb-4">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
               <div>
-                <h2 className="text-sm font-semibold text-zinc-100">Monitoring configuration</h2>
-                <p className="text-xs text-zinc-500">
+                <h2 className="text-sm font-semibold text-[#15283c]">Monitoring configuration</h2>
+                <p className="text-xs text-[#15283c]0">
                   Essential error logging to logs/error.log is permanently enforced and cannot be disabled.
                 </p>
               </div>
@@ -144,7 +144,7 @@ export function SettingsReportsView() {
             <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
               {/* Monitoring Pace Presets + Optional Raw Intervals */}
               <div className="space-y-3">
-                <h3 className="text-xs font-medium uppercase tracking-wider text-zinc-400">
+                <h3 className="text-xs font-medium uppercase tracking-wider text-[#58718a]">
                   Monitoring pace
                 </h3>
                 <div className="space-y-2">
@@ -183,19 +183,19 @@ export function SettingsReportsView() {
                         }
                         className={`w-full rounded-xl border px-3.5 py-2.5 text-left transition ${
                           isSelected
-                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-100"
-                            : "border-white/[0.06] bg-white/[0.02] text-zinc-300 hover:bg-white/[0.05]"
+                            ? "border-[#1ed085] bg-emerald-50 text-emerald-950"
+                            : "border-slate-200 bg-slate-50/70 text-[#334155] hover:bg-slate-100"
                         }`}
                       >
                         <p className="text-xs font-medium">{preset.label}</p>
-                        <p className="text-[11px] text-zinc-400">{preset.desc}</p>
+                        <p className="text-[11px] text-[#58718a]">{preset.desc}</p>
                       </button>
                     );
                   })}
                 </div>
 
                 {showAdvanced ? (
-                  <div className="space-y-2 border-t border-white/[0.06] pt-3">
+                  <div className="space-y-2 border-t border-slate-200 pt-3">
                     {(
                       [
                         ["availability", "Availability (s)"],
@@ -208,7 +208,7 @@ export function SettingsReportsView() {
                       <div key={key} className="flex flex-col gap-1">
                         <label
                           htmlFor={`int-${key}`}
-                          className="text-[11px] text-zinc-400"
+                          className="text-[11px] text-[#58718a]"
                         >
                           {label}
                         </label>
@@ -227,9 +227,9 @@ export function SettingsReportsView() {
                               },
                             })
                           }
-                          className="rounded-xl border border-white/10 bg-[#050505] px-3 py-2 font-mono text-xs tabular-nums text-zinc-100 outline-none focus:border-emerald-500/50"
+                          className="rounded-xl border border-[#dce3ec] bg-white px-3 py-2 font-mono text-xs tabular-nums text-[#15283c] outline-none focus:border-[#2196f3]"
                         />
-                        <span className="text-[10px] text-zinc-500">Range: 5–86400 s</span>
+                        <span className="text-[10px] text-[#15283c]0">Range: 5–86400 s</span>
                       </div>
                     ))}
                   </div>
@@ -238,11 +238,11 @@ export function SettingsReportsView() {
 
               {/* Thresholds */}
               <div className="space-y-3">
-                <h3 className="text-xs font-medium uppercase tracking-wider text-zinc-400">
+                <h3 className="text-xs font-medium uppercase tracking-wider text-[#58718a]">
                   Health thresholds
                 </h3>
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="cap-warn" className="text-[11px] text-zinc-400">
+                  <label htmlFor="cap-warn" className="text-[11px] text-[#58718a]">
                     Free capacity warning (%)
                   </label>
                   <input
@@ -263,12 +263,12 @@ export function SettingsReportsView() {
                         },
                       })
                     }
-                    className="rounded-xl border border-white/10 bg-[#050505] px-3 py-2 font-mono text-xs tabular-nums text-zinc-100 outline-none focus:border-emerald-500/50"
+                    className="rounded-xl border border-[#dce3ec] bg-white px-3 py-2 font-mono text-xs tabular-nums text-[#15283c] outline-none focus:border-[#2196f3]"
                   />
-                  <span className="text-[10px] text-zinc-500">1–99% (must exceed critical %)</span>
+                  <span className="text-[10px] text-[#15283c]0">1–99% (must exceed critical %)</span>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="cap-crit" className="text-[11px] text-zinc-400">
+                  <label htmlFor="cap-crit" className="text-[11px] text-[#58718a]">
                     Free capacity critical (%)
                   </label>
                   <input
@@ -289,12 +289,12 @@ export function SettingsReportsView() {
                         },
                       })
                     }
-                    className="rounded-xl border border-white/10 bg-[#050505] px-3 py-2 font-mono text-xs tabular-nums text-zinc-100 outline-none focus:border-emerald-500/50"
+                    className="rounded-xl border border-[#dce3ec] bg-white px-3 py-2 font-mono text-xs tabular-nums text-[#15283c] outline-none focus:border-[#2196f3]"
                   />
-                  <span className="text-[10px] text-zinc-500">1–99% (must be below warning %)</span>
+                  <span className="text-[10px] text-[#15283c]0">1–99% (must be below warning %)</span>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="temp-warn" className="text-[11px] text-zinc-400">
+                  <label htmlFor="temp-warn" className="text-[11px] text-[#58718a]">
                     Temperature warning (C)
                   </label>
                   <input
@@ -315,12 +315,12 @@ export function SettingsReportsView() {
                         },
                       })
                     }
-                    className="rounded-xl border border-white/10 bg-[#050505] px-3 py-2 font-mono text-xs tabular-nums text-zinc-100 outline-none focus:border-emerald-500/50"
+                    className="rounded-xl border border-[#dce3ec] bg-white px-3 py-2 font-mono text-xs tabular-nums text-[#15283c] outline-none focus:border-[#2196f3]"
                   />
-                  <span className="text-[10px] text-zinc-500">20–110 °C (must be below critical °C)</span>
+                  <span className="text-[10px] text-[#15283c]0">20–110 °C (must be below critical °C)</span>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="temp-crit" className="text-[11px] text-zinc-400">
+                  <label htmlFor="temp-crit" className="text-[11px] text-[#58718a]">
                     Temperature critical (C)
                   </label>
                   <input
@@ -341,19 +341,19 @@ export function SettingsReportsView() {
                         },
                       })
                     }
-                    className="rounded-xl border border-white/10 bg-[#050505] px-3 py-2 font-mono text-xs tabular-nums text-zinc-100 outline-none focus:border-emerald-500/50"
+                    className="rounded-xl border border-[#dce3ec] bg-white px-3 py-2 font-mono text-xs tabular-nums text-[#15283c] outline-none focus:border-[#2196f3]"
                   />
-                  <span className="text-[10px] text-zinc-500">20–120 °C (must exceed warning °C)</span>
+                  <span className="text-[10px] text-[#15283c]0">20–120 °C (must exceed warning °C)</span>
                 </div>
               </div>
 
               {/* Notifications & Retention */}
               <div className="space-y-3">
-                <h3 className="text-xs font-medium uppercase tracking-wider text-zinc-400">
+                <h3 className="text-xs font-medium uppercase tracking-wider text-[#58718a]">
                   Notifications & retention
                 </h3>
                 <div className="flex flex-col gap-1">
-                  <label htmlFor="ret-days" className="text-[11px] text-zinc-400">
+                  <label htmlFor="ret-days" className="text-[11px] text-[#58718a]">
                     Database retention (days)
                   </label>
                   <input
@@ -368,9 +368,9 @@ export function SettingsReportsView() {
                         retention_days: Number(e.target.value),
                       })
                     }
-                    className="rounded-xl border border-white/10 bg-[#050505] px-3 py-2 font-mono text-xs tabular-nums text-zinc-100 outline-none focus:border-emerald-500/50"
+                    className="rounded-xl border border-[#dce3ec] bg-white px-3 py-2 font-mono text-xs tabular-nums text-[#15283c] outline-none focus:border-[#2196f3]"
                   />
-                  <span className="text-[10px] text-zinc-500">Range: 7–3650 days</span>
+                  <span className="text-[10px] text-[#15283c]0">Range: 7–3650 days</span>
                 </div>
 
                 {(
@@ -382,7 +382,7 @@ export function SettingsReportsView() {
                 ).map(([key, label]) => (
                   <label
                     key={key}
-                    className="flex cursor-pointer items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-2.5 text-xs text-zinc-200"
+                    className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-xs text-[#15283c]"
                   >
                     <span>{label}</span>
                     <input
@@ -411,16 +411,16 @@ export function SettingsReportsView() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <BezelCard className="lg:col-span-4" innerClassName="p-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-zinc-100">Protection status</h2>
+            <h2 className="text-sm font-semibold text-[#15283c]">Protection status</h2>
             <StatusBadge status={sysHealth?.db_ok ? "OK" : "UNKNOWN"} />
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-zinc-400">
+          <p className="mt-2 text-xs leading-relaxed text-[#58718a]">
             Local monitoring and history database are running normally on C:.
           </p>
           <button
             type="button"
             onClick={() => setShowAdvanced((v) => !v)}
-            className="mt-4 text-xs font-medium text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline"
+            className="mt-4 text-xs font-medium text-[#58718a] underline-offset-2 hover:text-[#15283c] hover:underline"
           >
             {showAdvanced ? "Hide system diagnostics" : "System & database diagnostics"}
           </button>
@@ -428,26 +428,26 @@ export function SettingsReportsView() {
             loading && !sysHealth ? (
               <SkeletonBlock className="mt-4 h-32" />
             ) : sysHealth ? (
-              <dl className="mt-4 space-y-2.5 border-t border-white/[0.06] pt-3 text-xs">
+              <dl className="mt-4 space-y-2.5 border-t border-slate-200 pt-3 text-xs">
                 <div className="flex justify-between border-b border-white/[0.05] pb-2">
-                  <dt className="text-zinc-500">API Status</dt>
-                  <dd className="font-mono text-zinc-200">{sysHealth.status}</dd>
+                  <dt className="text-[#15283c]0">API Status</dt>
+                  <dd className="font-mono text-[#15283c]">{sysHealth.status}</dd>
                 </div>
                 <div className="flex justify-between border-b border-white/[0.05] pb-2">
-                  <dt className="text-zinc-500">Database</dt>
-                  <dd className="font-mono text-zinc-200">
+                  <dt className="text-[#15283c]0">Database</dt>
+                  <dd className="font-mono text-[#15283c]">
                     {sysHealth.db_ok ? "WAL OK" : "Error"}
                   </dd>
                 </div>
                 <div className="flex justify-between border-b border-white/[0.05] pb-2">
-                  <dt className="text-zinc-500">Integrity</dt>
-                  <dd className="font-mono text-zinc-200">
+                  <dt className="text-[#15283c]0">Integrity</dt>
+                  <dd className="font-mono text-[#15283c]">
                     {sysHealth.db_detail ?? "Verified"}
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-zinc-500">Server Time</dt>
-                  <dd className="font-mono tabular-nums text-zinc-300">
+                  <dt className="text-[#15283c]0">Server Time</dt>
+                  <dd className="font-mono tabular-nums text-[#334155]">
                     {formatUtcToLocal(sysHealth.timestamp_utc)}
                   </dd>
                 </div>
@@ -459,8 +459,8 @@ export function SettingsReportsView() {
         <BezelCard className="lg:col-span-8" innerClassName="p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-zinc-100">Exported reports</h2>
-              <p className="text-xs text-zinc-500">
+              <h2 className="text-sm font-semibold text-[#15283c]">Exported reports</h2>
+              <p className="text-xs text-[#15283c]0">
                 Reports are written strictly to local reports/ (never to E: or F:).
               </p>
             </div>
@@ -495,18 +495,18 @@ export function SettingsReportsView() {
               {reports.map((rep) => (
                 <div
                   key={rep.filename}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-2.5 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-xs"
                 >
                   <div>
-                    <p className="font-mono font-medium text-zinc-200">{rep.filename}</p>
-                    <p className="font-mono text-[11px] tabular-nums text-zinc-500">
+                    <p className="font-mono font-medium text-[#15283c]">{rep.filename}</p>
+                    <p className="font-mono text-[11px] tabular-nums text-[#15283c]0">
                       {formatBytes(rep.size_bytes)} · {formatUtcToLocal(rep.modified_utc ?? rep.created_utc)}
                     </p>
                   </div>
                   <a
                     href={apiClient.getReportDownloadUrl(rep.filename)}
                     download={rep.filename}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:bg-white/10"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#dce3ec] bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-[#15283c] transition hover:bg-slate-100"
                   >
                     <DownloadSimple size={13} weight="regular" />
                     <span>Download</span>

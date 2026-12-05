@@ -105,22 +105,18 @@ export function AlertsView({
 
   return (
     <section className="space-y-6 animate-fade-up">
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em] text-zinc-400">
-            <BellRinging size={12} weight="regular" className="text-emerald-400" />
-            Drive Alerts
-          </span>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-zinc-50">
-            Issues & recommended actions
+          <h1 className="text-lg font-semibold text-[#15283c]">
+            Issues &amp; Recommended Actions
           </h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="text-xs text-[#58718a]">
             Clear explanations and safe next steps for anything that needs your attention.
           </p>
         </div>
 
-        {/* Lifecycle Tabs */}
-        <div className="flex flex-wrap gap-1.5 rounded-full border border-white/10 bg-white/[0.025] p-1">
+        {/* Pluto Lifecycle Tabs */}
+        <div className="flex flex-wrap gap-1.5 rounded-[6px] border border-[#e6ebf1] bg-white p-1.5 shadow-sm">
           {TABS.map((t) => {
             const isActive = tab === t;
             return (
@@ -128,14 +124,18 @@ export function AlertsView({
                 key={t}
                 type="button"
                 onClick={() => setTab(t)}
-                className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium transition active:scale-[0.98] ${
+                className={`flex items-center gap-2 rounded-[4px] px-3.5 py-1.5 text-xs font-medium transition ${
                   isActive
-                    ? "bg-white/10 text-zinc-50"
-                    : "text-zinc-400 hover:text-zinc-200"
+                    ? "bg-[#15283c] text-white"
+                    : "text-[#58718a] hover:bg-slate-100 hover:text-[#15283c]"
                 }`}
               >
                 <span>{t}</span>
-                <span className="font-mono text-[10px] tabular-nums text-zinc-400">
+                <span
+                  className={`font-mono text-[10px] tabular-nums ${
+                    isActive ? "text-[#1ed085]" : "text-[#58718a]"
+                  }`}
+                >
                   {counts[t]}
                 </span>
               </button>
@@ -145,21 +145,19 @@ export function AlertsView({
       </div>
 
       {error ? <ErrorBanner message={error} onRetry={onRefresh} /> : null}
-      {actionError ? <ErrorBanner title="Action failed" message={actionError} /> : null}
+      {actionError ? <ErrorBanner title="Alert action failed" message={actionError} /> : null}
+
       {actionNotice ? (
         <div
           role="status"
           aria-live="polite"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800"
         >
-          <div className="flex items-center gap-2">
-            <CheckCircle size={16} weight="regular" />
-            <span>{actionNotice}</span>
-          </div>
+          <span>{actionNotice}</span>
           <button
             type="button"
             onClick={() => setActionNotice(null)}
-            className="rounded-full border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20"
+            className="text-xs font-semibold underline-offset-2 hover:underline"
           >
             Dismiss
           </button>
@@ -167,102 +165,115 @@ export function AlertsView({
       ) : null}
 
       {loading && alerts.length === 0 ? (
-        <div className="space-y-4">
-          <SkeletonBlock className="h-28" />
-          <SkeletonBlock className="h-28" />
+        <div className="space-y-3">
+          <SkeletonBlock className="h-32" />
+          <SkeletonBlock className="h-32" />
         </div>
       ) : filtered.length === 0 ? (
         <EmptyState
-          icon={<ShieldCheck size={22} weight="light" />}
-          title={`No ${tab.toLowerCase()} alerts`}
+          icon={<ShieldCheck size={22} weight="regular" className="text-[#1ed085]" />}
+          title={tab === "ACTIVE" ? "All clear — no active drive issues" : `No ${tab.toLowerCase()} alerts`}
           description="Your drives are running smoothly with no matching alerts in this view."
         />
       ) : (
         <div className="space-y-4">
           {filtered.map((alert) => {
             const isBusy = busyKey === alert.alert_key;
-            const upperStatus = alert.status.toUpperCase();
-            const copy = translateAlert(alert);
-            const showTech = Boolean(expandedKeys[alert.alert_key]);
+            const isActive = alert.status.toUpperCase() === "ACTIVE";
+            const isAck = alert.status.toUpperCase() === "ACKNOWLEDGED";
+            const isExpanded = Boolean(expandedKeys[alert.alert_key]);
+            const human = translateAlert(alert);
+            const isCrit = alert.severity.toUpperCase() === "CRITICAL";
+
             return (
-              <BezelCard key={alert.alert_key} innerClassName="p-5 md:p-6">
-                <div className="flex flex-col justify-between gap-4 md:flex-row md:items-start">
-                  <div className="flex-1 space-y-2.5">
-                    <div className="flex flex-wrap items-center gap-2.5">
+              <BezelCard
+                key={alert.alert_key}
+                innerClassName={`border-l-4 ${
+                  isCrit ? "border-l-[#ff5722]" : "border-l-[#ff9800]"
+                } p-5`}
+              >
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <StatusBadge status={alert.severity} />
                       <StatusBadge status={alert.status} />
                       {alert.drive_letter ? (
-                        <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[11px] text-zinc-200">
+                        <span className="rounded-[4px] bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-[#15283c]">
                           Drive {alert.drive_letter}:
                         </span>
                       ) : null}
-                      <span className="rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-0.5 font-mono text-[11px] tabular-nums text-zinc-300">
-                        {alert.occurrence_count}x occurrences
-                      </span>
+                      {alert.occurrence_count > 1 ? (
+                        <span className="rounded-[4px] bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-800">
+                          {alert.occurrence_count}x occurrences
+                        </span>
+                      ) : null}
                     </div>
 
-                    <h2 className="text-base font-semibold text-zinc-100">{copy.title}</h2>
-                    <p className="max-w-[75ch] text-xs leading-relaxed text-zinc-400">
-                      {copy.explanation}
+                    <h2 className="text-base font-semibold text-[#15283c]">{human.title}</h2>
+                    <p className="text-xs leading-relaxed text-[#58718a]">{human.explanation}</p>
+                    <p className="text-xs font-medium text-[#15283c]">
+                      Recommended next step: <span className="font-normal text-[#58718a]">{human.nextStep}</span>
                     </p>
 
-                    <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/[0.06] px-3.5 py-2.5 text-xs text-emerald-100">
-                      <span className="font-semibold text-emerald-300">Recommended next step: </span>
-                      {copy.nextStep}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 pt-1 font-mono text-[11px] tabular-nums text-zinc-500">
+                    <div className="flex flex-wrap items-center gap-4 pt-1 font-mono text-[11px] text-[#58718a]">
                       <span>First seen: {formatUtcToLocal(alert.first_seen_utc)}</span>
-                      <span>Latest: {formatUtcToLocal(alert.last_seen_utc)}</span>
-                      <button
-                        type="button"
-                        onClick={() => toggleEvidence(alert.alert_key)}
-                        className="inline-flex items-center gap-1 font-sans text-[11px] font-medium text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline"
-                      >
-                        {showTech ? <CaretUp size={12} /> : <CaretDown size={12} />}
-                        <span>{showTech ? "Hide technical evidence" : "Technical evidence"}</span>
-                      </button>
+                      <span>Last seen: {formatUtcToLocal(alert.last_seen_utc)}</span>
                     </div>
 
-                    {showTech ? (
-                      <div className="rounded-xl border border-white/[0.06] bg-[#050505] p-3 font-mono text-[11px] text-zinc-400">
-                        <p className="text-zinc-500">Source: {copy.technicalTag}</p>
-                        <p className="mt-1 whitespace-pre-wrap text-zinc-300">{alert.message}</p>
+                    <button
+                      type="button"
+                      onClick={() => toggleEvidence(alert.alert_key)}
+                      className="inline-flex items-center gap-1 pt-1 text-xs font-semibold text-[#2196f3] hover:text-[#15283c]"
+                    >
+                      {isExpanded ? <CaretUp size={13} /> : <CaretDown size={13} />}
+                      {isExpanded ? "Hide technical evidence" : "Show technical evidence"}
+                    </button>
+
+                    {isExpanded ? (
+                      <div className="mt-2 rounded-[4px] border border-slate-200 bg-slate-50 p-3 font-mono text-[11px] text-[#58718a]">
+                        <div>Key: {alert.alert_key}</div>
+                        <div>Category: {alert.category}</div>
+                        <div>Raw message: {alert.message}</div>
                       </div>
                     ) : null}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {upperStatus === "ACTIVE" ? (
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {isActive ? (
                       <>
                         <HapticButton
                           variant="secondary"
                           disabled={isBusy}
-                          onClick={() => handleSnooze(alert.alert_key)}
-                          icon={<Clock size={14} weight="regular" />}
+                          onClick={() => handleAcknowledge(alert.alert_key)}
+                          icon={<Check size={13} weight="bold" />}
                         >
-                          Snooze 24h
+                          Acknowledge
                         </HapticButton>
                         <HapticButton
                           variant="secondary"
                           disabled={isBusy}
-                          onClick={() => handleAcknowledge(alert.alert_key)}
-                          icon={<Check size={14} weight="regular" />}
+                          onClick={() => handleSnooze(alert.alert_key)}
+                          icon={<Clock size={13} weight="bold" />}
                         >
-                          Acknowledge
+                          Snooze 24h
                         </HapticButton>
                       </>
                     ) : null}
-                    {upperStatus !== "RESOLVED" ? (
+                    {isActive || isAck ? (
                       <HapticButton
                         variant="primary"
                         disabled={isBusy}
                         onClick={() => handleResolve(alert.alert_key)}
-                        icon={<CheckCircle size={14} weight="regular" />}
+                        icon={<CheckCircle size={13} weight="bold" />}
                       >
                         Mark Resolved
                       </HapticButton>
-                    ) : null}
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1ed085]">
+                        <BellRinging size={14} />
+                        Resolved
+                      </span>
+                    )}
                   </div>
                 </div>
               </BezelCard>

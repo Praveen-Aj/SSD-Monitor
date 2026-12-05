@@ -343,10 +343,10 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     const { container } = render(<App />);
     expect(container.querySelector(".animate-pulse")).toBeInTheDocument();
 
-    expect(await screen.findByText("FOXIN (E:)")).toBeInTheDocument();
-    expect(screen.getByText("Monitoring Active")).toBeInTheDocument();
-    expect(screen.getByText("Samsung NVMe SSD 980 (C:)")).toBeInTheDocument();
-    expect(screen.getByText("Cablet USB 3.0 (F:)")).toBeInTheDocument();
+    expect((await screen.findAllByText("FOXIN (E:)")).length).toBeGreaterThan(0);
+    expect(screen.getByText("Monitored Drives")).toBeInTheDocument();
+    expect(screen.getAllByText("Samsung NVMe SSD 980 (C:)").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Cablet USB 3.0 (F:)").length).toBeGreaterThan(0);
     expect(screen.queryByText("Primary diagnostic spotlight")).not.toBeInTheDocument();
   });
 
@@ -366,19 +366,19 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("No storage devices discovered")).toBeInTheDocument();
+    expect(await screen.findByText("No storage drives discovered yet")).toBeInTheDocument();
   });
 
   it("supports Diagnostics, Event Explorer filtering/pagination/drawer, Alerts ack/resolve, and Reports & Settings", async () => {
     render(<App />);
-    await screen.findByText("FOXIN (E:)");
+    await screen.findAllByText("FOXIN (E:)");
 
-    // 2. Drive Health (select E: spotlight drive + toggle Technical & hardware IDs)
-    fireEvent.click(screen.getByRole("button", { name: "Inspect diagnostics" }));
-    expect(await screen.findByText("5-dimension explainable health breakdown")).toBeInTheDocument();
-    expect(await screen.findByText(/SMART query returned NOT AVAILABLE/)).toBeInTheDocument();
-    expect(screen.getByText(/USB bridge firmware blocks SCSI ATA Pass-Through/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Technical & hardware IDs" }));
+    // 2. Drive Health (select E: drive + toggle Technical details)
+    fireEvent.click(screen.getAllByRole("button", { name: /Details/i })[0]);
+    fireEvent.click(await screen.findByRole("button", { name: /FOXIN \(E:\)/i }));
+    expect(await screen.findByText("5-Dimension Health Assessment")).toBeInTheDocument();
+    expect((await screen.findAllByText(/USB bridge firmware blocks SCSI ATA Pass-Through/)).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Show technical hardware details" }));
     expect(await screen.findByText(/Hardware UID/i)).toBeInTheDocument();
 
     // 3. Activity Log (filter + pagination + evidence drawer)
@@ -394,7 +394,7 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     expect(await screen.findByText("No matching storage events")).toBeInTheDocument();
 
     // 4. Alerts (plain-English card + Recommended next step + acknowledge -> resolve)
-    fireEvent.click(screen.getByRole("button", { name: /Alerts/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Alerts/i })[0]);
     expect(await screen.findByText(/USB storage bridge reset/i)).toBeInTheDocument();
     expect(screen.getByText(/Recommended next step:/i)).toBeInTheDocument();
     expect(screen.getByText("4x occurrences")).toBeInTheDocument();
@@ -418,7 +418,7 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     });
 
     // 5. Settings & Reports
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings & Reports" }));
     expect(await screen.findByText("ssd_daily_report_2026-11-28.csv")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Generate CSV \+ HTML/i }));
     expect(await screen.findByText("Generated BOTH report successfully.")).toBeInTheDocument();
@@ -429,7 +429,7 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
 
   it("supports Event Explorer sort/search/validation and unwraps SettingsUpdateResponse", async () => {
     render(<App />);
-    await screen.findByText("FOXIN (E:)");
+    await screen.findAllByText("FOXIN (E:)");
 
     fireEvent.click(screen.getByRole("button", { name: "Activity Log" }));
     await screen.findByText("UASPStor · 129");
@@ -458,7 +458,7 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     expect(await screen.findByText("UASPStor · 129")).toBeInTheDocument();
 
     // Verify SettingsReportsView keeps Monitoring Pace presets & Advanced diagnostics intact after PUT
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings & Reports" }));
     await screen.findByText("Monitoring configuration");
     fireEvent.click(screen.getByRole("button", { name: "System & database diagnostics" }));
     expect(await screen.findByText("WAL OK")).toBeInTheDocument();
@@ -469,7 +469,7 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
 
   it("supports hash Back/Forward navigation, reversed date validation, alert status toast, and settings cross-field validation", async () => {
     render(<App />);
-    await screen.findByText("FOXIN (E:)");
+    await screen.findAllByText("FOXIN (E:)");
 
     // 1. Hash navigation & Back/Forward simulation
     fireEvent.click(screen.getByRole("button", { name: "Activity Log" }));
@@ -479,7 +479,7 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     // Simulate browser Back to overview
     window.location.hash = "#/overview";
     fireEvent(window, new HashChangeEvent("hashchange"));
-    expect(await screen.findByText("Monitoring Active")).toBeInTheDocument();
+    expect(await screen.findByText("Monitored Drives")).toBeInTheDocument();
 
     // Simulate browser Forward to events via popstate
     window.location.hash = "#/events";
@@ -508,7 +508,7 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     expect(fetchMock.mock.calls.length).toBe(callsAfterDateFrom);
 
     // 3. Alert accessible role="status" toast after Acknowledge
-    fireEvent.click(screen.getByRole("button", { name: /Alerts/i }));
+    fireEvent.click(screen.getAllByRole("button", { name: /Alerts/i })[0]);
     await screen.findByText(/USB storage bridge reset/i);
     fireEvent.click(screen.getByRole("button", { name: "Acknowledge" }));
     const toast = await screen.findByRole("status");
@@ -517,7 +517,7 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
 
     // 4. Settings cross-field validation & aria-pressed on pace presets
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Settings & Reports" }));
     await screen.findByText("Monitoring configuration");
     const standardBtn = screen.getByRole("button", { name: /Standard \(Recommended\)/i });
     expect(standardBtn).toHaveAttribute("aria-pressed", "true");

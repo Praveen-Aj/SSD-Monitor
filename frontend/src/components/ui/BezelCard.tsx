@@ -11,15 +11,13 @@ export function BezelCard({
   children,
   className = "",
   innerClassName = "",
-  accentRing = "ring-white/10",
+  accentRing = "border-[#e6ebf1]",
 }: BezelCardProps) {
   return (
     <div
-      className={`rounded-[1.75rem] bg-white/[0.025] p-1.5 ring-1 ${accentRing} transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] ${className}`}
+      className={`rounded-[6px] bg-white shadow-[0_5px_20px_rgba(21,40,60,0.06)] transition-shadow duration-200 ${className}`}
     >
-      <div
-        className={`h-full rounded-[calc(1.75rem-0.375rem)] border border-white/[0.06] bg-[#09090B] shadow-[inset_0_1px_1px_rgba(255,255,255,0.09)] ${innerClassName}`}
-      >
+      <div className={`h-full rounded-[6px] border ${accentRing} bg-white ${innerClassName}`}>
         {children}
       </div>
     </div>
