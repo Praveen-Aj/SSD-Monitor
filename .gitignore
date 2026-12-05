@@ -11,6 +11,7 @@ venv/
 .coverage
 htmlcov/
 test-report/
+Sample_UI_Design_pluto/
 
 # Runtime data, logs, backups, reports (kept locally on C:, excluded from git)
 data/
