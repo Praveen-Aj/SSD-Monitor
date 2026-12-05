@@ -202,6 +202,13 @@ class DatabaseManager:
     def _init_schema(self) -> None:
         with self._lock:
             self._conn.executescript(_SCHEMA_SQL)
+            self._conn.executescript(
+                """
+                CREATE INDEX IF NOT EXISTS idx_events_uid_time ON windows_events(hardware_uid, time_created_utc DESC);
+                CREATE INDEX IF NOT EXISTS idx_usb_uid_time ON usb_history(hardware_uid, timestamp_utc DESC);
+                CREATE INDEX IF NOT EXISTS idx_volumes_uid ON volumes(hardware_uid);
+                """
+            )
             now = utc_now_iso()
             migrations = [
                 (1, "initial_schema"),
@@ -562,7 +569,6 @@ class DatabaseManager:
                 return int(cur.lastrowid)
 
             new_status = "ACTIVE" if existing["status"] == "RESOLVED" else existing["status"]
-            resolved_utc = None if existing["status"] == "RESOLVED" else None
             self._conn.execute(
                 """
                 UPDATE alerts SET
@@ -613,35 +619,6 @@ class DatabaseManager:
             self._conn.commit()
             return cur.rowcount > 0
 
-    def resolve_benign_ntfs98_alerts(self) -> list[str]:
-        """Safely and auditably resolve historical false-positive NTFS Event 98 healthy alerts.
-
-        Never deletes any windows_events or genuine alerts.
-        """
-        now = utc_now_iso()
-        resolved_keys: list[str] = []
-        audit_note = " [AUTO-RESOLVED: Benign NTFS Event 98 volume healthy report]"
-        with self._lock:
-            rows = self._conn.execute(
-                """
-                SELECT id, alert_key, message FROM alerts
-                WHERE status IN ('ACTIVE', 'ACKNOWLEDGED')
-                  AND (alert_key LIKE '%:EVENT:%:98' OR title LIKE '%Event 98%')
-                  AND (LOWER(message) LIKE '%is healthy%' OR LOWER(message) LIKE '%no action is needed%')
-                """
-            ).fetchall()
-            for r in rows:
-                msg = str(r["message"] or "")
-                new_msg = msg if audit_note in msg else f"{msg}{audit_note}"
-                self._conn.execute(
-                    "UPDATE alerts SET status = 'RESOLVED', resolved_utc = ?, message = ? WHERE id = ?",
-                    (now, new_msg, r["id"]),
-                )
-                resolved_keys.append(str(r["alert_key"]))
-            if resolved_keys:
-                self._conn.commit()
-        return resolved_keys
-
     def resolve_alert(self, alert_identifier: int | str) -> bool:
         """Mark an alert (by numeric id or alert_key) as RESOLVED."""
         now = utc_now_iso()
@@ -658,35 +635,6 @@ class DatabaseManager:
                 )
             self._conn.commit()
             return cur.rowcount > 0
-
-    def resolve_benign_ntfs98_alerts(self) -> list[str]:
-        """Safely and auditably resolve historical false-positive NTFS Event 98 healthy alerts.
-
-        Never deletes any windows_events or genuine alerts.
-        """
-        now = utc_now_iso()
-        resolved_keys: list[str] = []
-        audit_note = " [AUTO-RESOLVED: Benign NTFS Event 98 volume healthy report]"
-        with self._lock:
-            rows = self._conn.execute(
-                """
-                SELECT id, alert_key, message FROM alerts
-                WHERE status IN ('ACTIVE', 'ACKNOWLEDGED')
-                  AND (alert_key LIKE '%:EVENT:%:98' OR title LIKE '%Event 98%')
-                  AND (LOWER(message) LIKE '%is healthy%' OR LOWER(message) LIKE '%no action is needed%')
-                """
-            ).fetchall()
-            for r in rows:
-                msg = str(r["message"] or "")
-                new_msg = msg if audit_note in msg else f"{msg}{audit_note}"
-                self._conn.execute(
-                    "UPDATE alerts SET status = 'RESOLVED', resolved_utc = ?, message = ? WHERE id = ?",
-                    (now, new_msg, r["id"]),
-                )
-                resolved_keys.append(str(r["alert_key"]))
-            if resolved_keys:
-                self._conn.commit()
-        return resolved_keys
 
     def get_devices(self, connected_only: bool = False) -> list[dict[str, Any]]:
         """Return all tracked physical devices."""
@@ -750,6 +698,23 @@ class DatabaseManager:
                     (int(limit),),
                 ).fetchall()
             return [dict(r) for r in rows]
+
+    def get_alert_by_key(self, alert_key: str) -> dict[str, Any] | None:
+        """Return a single alert by its alert_key, or None if not found."""
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM alerts WHERE alert_key = ?",
+                (str(alert_key),),
+            ).fetchone()
+            return dict(row) if row is not None else None
+
+    def get_alert_counts(self) -> dict[str, int]:
+        """Return alert counts grouped by status."""
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT status, COUNT(*) FROM alerts GROUP BY status"
+            ).fetchall()
+            return {str(r[0]): int(r[1]) for r in rows}
 
     def get_latest_smart(self, hardware_uid: str | None = None) -> list[dict[str, Any]]:
         """Return the latest SMART snapshot per device (or for a single hardware_uid)."""
@@ -859,8 +824,16 @@ class DatabaseManager:
             clauses.append("time_created_utc <= ?")
             params.append(dt_to)
         if search:
-            clauses.append("(message LIKE ? OR provider LIKE ? OR correlation_reason LIKE ?)")
-            like = f"%{search.strip()}%"
+            escaped = (
+                search.strip()
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            clauses.append(
+                "(message LIKE ? ESCAPE '\\' OR provider LIKE ? ESCAPE '\\' OR correlation_reason LIKE ? ESCAPE '\\')"
+            )
+            like = f"%{escaped}%"
             params.extend([like, like, like])
 
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
@@ -1039,7 +1012,7 @@ class DatabaseManager:
         return deleted
 
     def backup_database(self, backup_dir: str | Path) -> Path:
-        """Create a consistent SQLite online backup in backup_dir."""
+        """Create a consistent SQLite online backup in backup_dir and verify integrity."""
         target_dir = Path(backup_dir)
         target_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -1048,8 +1021,17 @@ class DatabaseManager:
             dest = sqlite3.connect(str(backup_path))
             try:
                 self._conn.backup(dest)
-            finally:
+                rows = dest.execute("PRAGMA integrity_check;").fetchall()
+                messages = [str(r[0]) for r in rows]
+                if not (len(messages) == 1 and messages[0].lower() == "ok"):
+                    detail = "; ".join(messages)
+                    raise RuntimeError(f"Backup integrity check failed: {detail}")
+            except Exception:
                 dest.close()
+                if backup_path.exists():
+                    backup_path.unlink(missing_ok=True)
+                raise
+            dest.close()
         return backup_path
 
     def verify_integrity(self) -> tuple[bool, str]:

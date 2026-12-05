@@ -43,15 +43,15 @@ class NotificationService:
         except ImportError:
             return False
 
-        safe_title = self._escape_xml(title)
-        safe_msg = self._escape_xml(message)
+        safe_title = self._escape_xml(title).replace("@'", "").replace('"@', "").replace("'@", "")
+        safe_msg = self._escape_xml(message).replace("@'", "").replace('"@', "").replace("'@", "")
         safe_app = self.app_id.replace("'", "''")
 
         ps_script = f"""
 try {{
     [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
     [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
-    $template = @"
+    $template = @'
 <toast>
   <visual>
     <binding template="ToastText02">
@@ -60,7 +60,7 @@ try {{
     </binding>
   </visual>
 </toast>
-"@
+'@
     $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
     $xml.LoadXml($template)
     $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)

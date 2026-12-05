@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "./api/client";
 import type {
   AlertItem,
@@ -30,7 +30,7 @@ export function App() {
     if (typeof window !== "undefined") {
       const targetHash = `#/${next}`;
       if (window.location.hash !== targetHash) {
-        window.history.pushState(null, "", targetHash);
+        window.location.hash = targetHash;
       }
     }
   }, []);
@@ -52,16 +52,25 @@ export function App() {
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const refreshCore = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     try {
       const [d, v, h, w, a] = await Promise.all([
-        apiClient.getDrives(),
-        apiClient.getVolumes(),
-        apiClient.getAllHealthReports(),
-        apiClient.getWorkers(),
-        apiClient.getAlerts(),
+        apiClient.getDrives(controller.signal),
+        apiClient.getVolumes(controller.signal),
+        apiClient.getAllHealthReports(controller.signal),
+        apiClient.getWorkers(controller.signal),
+        apiClient.getAlerts(undefined, controller.signal),
       ]);
+      if (controller.signal.aborted) return;
       setDrives(d);
       setVolumes(v);
       setHealthMap(h);
@@ -69,20 +78,44 @@ export function App() {
       setAlerts(a);
       setError(null);
     } catch (err) {
+      if (
+        controller.signal.aborted ||
+        (err instanceof Error && err.name === "AbortError")
+      ) {
+        return;
+      }
       setError(
         err instanceof Error ? err.message : "Unable to reach SSD Monitor backend.",
       );
     } finally {
-      setLoading(false);
+      inFlightRef.current = false;
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     void refreshCore();
     const id = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
       void refreshCore();
     }, 15000);
-    return () => window.clearInterval(id);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void refreshCore();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      abortControllerRef.current?.abort();
+    };
   }, [refreshCore]);
 
   const activeAlertCount = alerts.filter((a) => a.status.toUpperCase() === "ACTIVE").length;

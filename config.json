@@ -5,11 +5,11 @@
     "F"
   ],
   "intervals": {
-    "availability": 15,
-    "disk": 30,
-    "events": 10,
-    "filesystem": 60,
-    "smart": 300,
+    "availability": 30,
+    "disk": 60,
+    "events": 20,
+    "filesystem": 120,
+    "smart": 600,
     "report_hour": 0
   },
   "thresholds": {

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
 
 from backend.deps import AppState, get_app_state
 from backend.schemas import (
@@ -104,8 +104,10 @@ def list_drives(state: AppState = Depends(get_app_state)) -> list[DriveSummary]:
                 is_target=bool(dev.get("is_target")),
                 first_seen_utc=dev.get("first_seen_utc"),
                 last_seen_utc=dev.get("last_seen_utc") or primary_vol.get("last_seen_utc"),
-                overall_status=rep.get("overall_status") or ("UNKNOWN" if not is_conn else "HEALTHY"),
-                headline_reason=rep.get("headline_reason") or ("Disconnected" if not is_conn else "Nominal"),
+                overall_status=rep.get("overall_status") or "UNKNOWN",
+                headline_reason=rep.get("headline_reason") or (
+                    "Disconnected" if not is_conn else "Awaiting health evaluation"
+                ),
                 total_bytes=primary_vol.get("total_bytes"),
                 free_bytes=primary_vol.get("free_bytes"),
                 used_bytes=primary_vol.get("used_bytes"),
@@ -123,7 +125,7 @@ def list_drives(state: AppState = Depends(get_app_state)) -> list[DriveSummary]:
 
 @router.get("/drives/{hardware_uid}", response_model=DriveDetailResponse)
 def get_drive_detail(
-    hardware_uid: str,
+    hardware_uid: str = Path(..., max_length=256),
     state: AppState = Depends(get_app_state),
 ) -> DriveDetailResponse:
     """Return full diagnostic details for a single drive by hardware_uid."""
@@ -157,7 +159,9 @@ def get_drive_detail(
 
 @router.get("/volumes", response_model=list[VolumeItem])
 def list_volumes(
-    drive_letter: str | None = Query(default=None, description="Optional drive letter filter (e.g. C)"),
+    drive_letter: str | None = Query(
+        default=None, max_length=8, description="Optional drive letter filter (e.g. C)"
+    ),
     state: AppState = Depends(get_app_state),
 ) -> list[VolumeItem]:
     """List tracked logical volumes."""

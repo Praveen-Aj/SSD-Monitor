@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Path, Query
 
 from backend.deps import AppState, get_app_state
 from backend.schemas import SmartSnapshotItem, SnapshotHistoryItem, UsbHistoryItem
@@ -12,7 +12,7 @@ router = APIRouter(prefix="/api/v1/telemetry", tags=["telemetry"])
 
 @router.get("/smart/{hardware_uid}", response_model=list[SmartSnapshotItem])
 def get_smart_telemetry(
-    hardware_uid: str,
+    hardware_uid: str = Path(..., max_length=256),
     limit: int = Query(default=200, ge=1, le=2000),
     hours: int | None = Query(default=None, ge=1, le=8760),
     state: AppState = Depends(get_app_state),
@@ -24,7 +24,7 @@ def get_smart_telemetry(
 
 @router.get("/capacity/{hardware_uid}", response_model=list[SnapshotHistoryItem])
 def get_capacity_telemetry(
-    hardware_uid: str,
+    hardware_uid: str = Path(..., max_length=256),
     limit: int = Query(default=200, ge=1, le=2000),
     hours: int | None = Query(default=None, ge=1, le=8760),
     state: AppState = Depends(get_app_state),
@@ -36,8 +36,8 @@ def get_capacity_telemetry(
 
 @router.get("/usb", response_model=list[UsbHistoryItem])
 def get_usb_telemetry(
-    hardware_uid: str | None = Query(default=None),
-    drive_letter: str | None = Query(default=None),
+    hardware_uid: str | None = Query(default=None, max_length=256),
+    drive_letter: str | None = Query(default=None, max_length=8),
     limit: int = Query(default=200, ge=1, le=1000),
     state: AppState = Depends(get_app_state),
 ) -> list[UsbHistoryItem]:

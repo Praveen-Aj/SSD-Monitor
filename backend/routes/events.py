@@ -16,15 +16,15 @@ router = APIRouter(prefix="/api/v1/events", tags=["events"])
 def list_events(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=50, ge=1, le=500),
-    drive: str | None = Query(default=None, description="Drive letter filter (alias for drive_letter)"),
-    drive_letter: str | None = Query(default=None, description="Drive letter filter (e.g. C, E, F)"),
-    hardware_uid: str | None = Query(default=None),
-    provider: str | None = Query(default=None),
+    drive: str | None = Query(default=None, max_length=32, description="Drive letter filter (alias for drive_letter)"),
+    drive_letter: str | None = Query(default=None, max_length=8, description="Drive letter filter (e.g. C, E, F)"),
+    hardware_uid: str | None = Query(default=None, max_length=256),
+    provider: str | None = Query(default=None, max_length=128),
     event_id: int | None = Query(default=None),
-    severity: str | None = Query(default=None),
-    date_from: str | None = Query(default=None),
-    date_to: str | None = Query(default=None),
-    search: str | None = Query(default=None),
+    severity: str | None = Query(default=None, max_length=32),
+    date_from: str | None = Query(default=None, max_length=64),
+    date_to: str | None = Query(default=None, max_length=64),
+    search: str | None = Query(default=None, max_length=200),
     sort_by: Literal[
         "time_created_utc", "id", "event_id", "provider", "level", "record_id", "drive_letter"
     ] = Query(default="time_created_utc"),

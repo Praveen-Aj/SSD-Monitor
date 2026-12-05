@@ -6,8 +6,13 @@ param(
     [switch]$StartMenuOnly
 )
 
+$ErrorActionPreference = "Stop"
 $RootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $TargetScript = Join-Path $RootDir "start_ssd_monitor.ps1"
+if (-not (Test-Path $TargetScript)) {
+    Write-Error "Target script not found: $TargetScript"
+    exit 1
+}
 $WshShell = New-Object -ComObject WScript.Shell
 
 $locations = @(

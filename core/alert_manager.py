@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+import threading
 from typing import Any, Callable
 
 
@@ -79,6 +80,7 @@ class AlertManager:
         self.db = db
         self.config = config or {}
         self.notify_callback = notify_callback
+        self._lock = threading.RLock()
         self._alerts: dict[str, GroupedAlert] = {}
 
         thresholds = self.config.get("thresholds", {})
@@ -103,51 +105,52 @@ class AlertManager:
     ) -> GroupedAlert:
         """Create or update a grouped alert, deduplicating by alert_key."""
         now = timestamp_utc or _utc_now_iso()
-        existing = self._alerts.get(alert_key)
-        is_new_or_reopened = False
+        with self._lock:
+            existing = self._alerts.get(alert_key)
+            is_new_or_reopened = False
 
-        if existing is None:
-            is_new_or_reopened = True
-            grouped = GroupedAlert(
-                alert_key=alert_key,
-                hardware_uid=hardware_uid,
-                drive_label=drive_label,
-                severity=severity,
-                category=category,
-                title=title,
-                message=message,
-                first_seen=now,
-                last_seen=now,
-                total_count=max(1, count_increment),
-                time_window="0s",
-                status=ALERT_ACTIVE,
-            )
-            self._alerts[alert_key] = grouped
-        else:
-            if existing.status == ALERT_RESOLVED:
-                existing.status = ALERT_ACTIVE
+            if existing is None:
                 is_new_or_reopened = True
-            existing.last_seen = now
-            existing.total_count += max(1, count_increment)
-            existing.severity = severity
-            existing.message = message
-            existing.time_window = _compute_time_window(existing.first_seen, existing.last_seen)
-            grouped = existing
+                grouped = GroupedAlert(
+                    alert_key=alert_key,
+                    hardware_uid=hardware_uid,
+                    drive_label=drive_label,
+                    severity=severity,
+                    category=category,
+                    title=title,
+                    message=message,
+                    first_seen=now,
+                    last_seen=now,
+                    total_count=max(1, count_increment),
+                    time_window="0s",
+                    status=ALERT_ACTIVE,
+                )
+                self._alerts[alert_key] = grouped
+            else:
+                if existing.status == ALERT_RESOLVED:
+                    existing.status = ALERT_ACTIVE
+                    is_new_or_reopened = True
+                existing.last_seen = now
+                existing.total_count += max(1, count_increment)
+                existing.severity = severity
+                existing.message = message
+                existing.time_window = _compute_time_window(existing.first_seen, existing.last_seen)
+                grouped = existing
+
+            db_payload = {
+                "alert_key": grouped.alert_key,
+                "hardware_uid": grouped.hardware_uid,
+                "severity": grouped.severity,
+                "category": grouped.category,
+                "title": grouped.title,
+                "message": grouped.message,
+                "status": grouped.status,
+                "timestamp_utc": now,
+            }
 
         if self.db is not None and hasattr(self.db, "upsert_alert"):
             try:
-                self.db.upsert_alert(
-                    {
-                        "alert_key": grouped.alert_key,
-                        "hardware_uid": grouped.hardware_uid,
-                        "severity": grouped.severity,
-                        "category": grouped.category,
-                        "title": grouped.title,
-                        "message": grouped.message,
-                        "status": grouped.status,
-                        "timestamp_utc": now,
-                    }
-                )
+                self.db.upsert_alert(db_payload)
             except Exception:
                 pass
 
@@ -331,12 +334,18 @@ class AlertManager:
                 return SEVERITY_DEGRADED
         return None
 
+    def has_alert(self, alert_key: str) -> bool:
+        """Return True if alert_key is currently tracked in memory."""
+        with self._lock:
+            return alert_key in self._alerts
+
     def acknowledge_alert(self, alert_key: str) -> bool:
         """Mark an alert as ACKNOWLEDGED."""
         found = False
-        if alert_key in self._alerts:
-            self._alerts[alert_key].status = ALERT_ACKNOWLEDGED
-            found = True
+        with self._lock:
+            if alert_key in self._alerts:
+                self._alerts[alert_key].status = ALERT_ACKNOWLEDGED
+                found = True
         if self.db is not None and hasattr(self.db, "acknowledge_alert"):
             try:
                 self.db.acknowledge_alert(alert_key)
@@ -348,9 +357,10 @@ class AlertManager:
     def resolve_alert(self, alert_key: str) -> bool:
         """Mark an alert as RESOLVED."""
         found = False
-        if alert_key in self._alerts:
-            self._alerts[alert_key].status = ALERT_RESOLVED
-            found = True
+        with self._lock:
+            if alert_key in self._alerts:
+                self._alerts[alert_key].status = ALERT_RESOLVED
+                found = True
         if self.db is not None and hasattr(self.db, "resolve_alert"):
             try:
                 self.db.resolve_alert(alert_key)
@@ -361,18 +371,19 @@ class AlertManager:
 
     def get_alerts(self, status: str | None = None) -> list[dict[str, Any]]:
         """Return grouped alerts, optionally filtered by status."""
-        if self._alerts:
-            items = [
-                a.to_dict()
-                for a in self._alerts.values()
-                if status is None or a.status == status
-            ]
-            items.sort(key=lambda x: x["last_seen"], reverse=True)
-            return items
+        with self._lock:
+            if self._alerts:
+                items = [
+                    dict(a.to_dict())
+                    for a in self._alerts.values()
+                    if status is None or a.status == status
+                ]
+                items.sort(key=lambda x: x["last_seen"], reverse=True)
+                return items
 
         if self.db is not None and hasattr(self.db, "get_alerts"):
             try:
-                return self.db.get_alerts(status=status)
+                return [dict(item) for item in self.db.get_alerts(status=status)]
             except Exception:
                 return []
         return []

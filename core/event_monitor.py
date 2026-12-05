@@ -265,7 +265,7 @@ class EventMonitor:
         devices: list[dict[str, Any]] | None = None,
         volumes: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
-        """Poll all valid registered providers for new events since each provider's watermark."""
+        """Poll all valid registered providers in a single batched PowerShell call."""
         now = utc_now_iso()
         providers = self.discover_valid_providers()
         if not providers:
@@ -275,33 +275,70 @@ class EventMonitor:
         vol_list = volumes or []
         new_events: list[dict[str, Any]] = []
 
+        provider_specs: list[tuple[str, int, list[int]]] = []
         for provider in providers:
             event_ids = PROVIDER_EVENT_IDS.get(provider, [])
             if not event_ids:
                 continue
-            watermark = self._get_watermark(provider)
+            provider_specs.append((provider, self._get_watermark(provider), event_ids))
+
+        if not provider_specs:
+            return {"ok": True, "timestamp_utc": now, "events": [], "providers_checked": providers}
+
+        ps_specs = []
+        for provider, watermark, event_ids in provider_specs:
             ids_str = ",".join(str(i) for i in event_ids)
+            ps_specs.append(f"@{{Provider='{provider}';Watermark={int(watermark)};Ids=@({ids_str})}}")
 
-            script = (
-                f"$wm = {int(watermark)}; "
-                f"$ids = @({ids_str}); "
-                "try { "
-                f"  $evts = Get-WinEvent -FilterHashtable @{{ProviderName='{provider}'; Id=$ids}} -MaxEvents {self.max_events_per_provider} -ErrorAction Stop "
-                "  | Where-Object { $_.RecordId -gt $wm } "
-                "  | Sort-Object RecordId "
-                "  | Select-Object RecordId, Id, LevelDisplayName, ProviderName, LogName, TimeCreated, Message; "
-                "  if ($evts) { $evts | ConvertTo-Json -Depth 3 -Compress } else { '[]' } "
-                "} catch [System.Exception] { "
-                "  if ($_.Exception.Message -match 'No events were found') { '[]' } "
-                "  else { throw } "
-                "}"
-            )
-            res = run_powershell(script, timeout=15, parse_json=True)
-            if not res.ok:
-                logger.warning("Event query failed for provider %s: %s", provider, res.error or res.stderr)
-                continue
+        script = (
+            f"$specs = @({','.join(ps_specs)}); "
+            "$results = @{}; "
+            "foreach ($s in $specs) { "
+            "  $p = $s.Provider; "
+            "  $wm = [long]$s.Watermark; "
+            "  $ids = $s.Ids; "
+            "  try { "
+            f"    $evts = @(Get-WinEvent -FilterHashtable @{{ProviderName=$p; Id=$ids}} -MaxEvents {self.max_events_per_provider} -ErrorAction Stop "
+            "      | Where-Object { $_.RecordId -gt $wm } "
+            "      | Sort-Object RecordId "
+            "      | Select-Object RecordId, Id, LevelDisplayName, ProviderName, LogName, TimeCreated, Message); "
+            "    $results[$p] = @{ ok = $true; events = $evts; error = $null } "
+            "  } catch [System.Exception] { "
+            "    if ($_.Exception.Message -match 'No events were found') { "
+            "      $results[$p] = @{ ok = $true; events = @(); error = $null } "
+            "    } else { "
+            "      $results[$p] = @{ ok = $false; events = @(); error = $_.Exception.Message } "
+            "    } "
+            "  } "
+            "}; "
+            "$results | ConvertTo-Json -Depth 4 -Compress"
+        )
+        res = run_powershell(script, timeout=30, parse_json=True)
+        if not res.ok:
+            logger.warning("Batched event query failed: %s", res.error or res.stderr)
+            return {
+                "ok": True,
+                "timestamp_utc": now,
+                "events": [],
+                "providers_checked": providers,
+            }
 
-            raw_events = _as_list(res.data)
+        payload = res.data if isinstance(res.data, dict) else {}
+
+        for provider, watermark, _ in provider_specs:
+            entry = payload.get(provider)
+            if isinstance(entry, dict):
+                if not entry.get("ok", True):
+                    logger.warning(
+                        "Event query failed for provider %s: %s",
+                        provider,
+                        entry.get("error"),
+                    )
+                    continue
+                raw_events = _as_list(entry.get("events"))
+            else:
+                raw_events = _as_list(entry)
+
             max_record_id = watermark
 
             for ev in raw_events:

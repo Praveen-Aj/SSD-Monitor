@@ -40,6 +40,7 @@ export function AlertsView({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const filtered =
     tab === "ALL"
@@ -56,9 +57,11 @@ export function AlertsView({
   const handleAcknowledge = async (alertKey: string) => {
     setBusyKey(alertKey);
     setActionError(null);
+    setActionNotice(null);
     try {
       await apiClient.acknowledgeAlert(alertKey);
       await onRefresh();
+      setActionNotice("Alert acknowledged. Switch to ACKNOWLEDGED tab to review or resolve.");
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Failed to acknowledge alert.");
     } finally {
@@ -69,9 +72,11 @@ export function AlertsView({
   const handleSnooze = async (alertKey: string) => {
     setBusyKey(alertKey);
     setActionError(null);
+    setActionNotice(null);
     try {
       await apiClient.snoozeAlert(alertKey, 24);
       await onRefresh();
+      setActionNotice("Alert snoozed for 24 hours.");
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Failed to snooze alert.");
     } finally {
@@ -82,9 +87,11 @@ export function AlertsView({
   const handleResolve = async (alertKey: string) => {
     setBusyKey(alertKey);
     setActionError(null);
+    setActionNotice(null);
     try {
       await apiClient.resolveAlert(alertKey);
       await onRefresh();
+      setActionNotice("Alert marked as resolved.");
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Failed to resolve alert.");
     } finally {
@@ -139,6 +146,25 @@ export function AlertsView({
 
       {error ? <ErrorBanner message={error} onRetry={onRefresh} /> : null}
       {actionError ? <ErrorBanner title="Action failed" message={actionError} /> : null}
+      {actionNotice ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200"
+        >
+          <div className="flex items-center gap-2">
+            <CheckCircle size={16} weight="regular" />
+            <span>{actionNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            className="rounded-full border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/20"
+          >
+            Dismiss
+          </button>
+        </div>
+      ) : null}
 
       {loading && alerts.length === 0 ? (
         <div className="space-y-4">

@@ -58,5 +58,20 @@ npm run build
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Implementation](docs/IMPLEMENTATION.md)
+- [Deployment & Operations](docs/DEPLOY.md)
+- [Operational Runbook](docs/RUNBOOK.md)
+- [Security & Threat Model](docs/SECURITY.md)
+- [Health & Alerting](docs/ALERTS.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Test Results](docs/TEST_RESULTS.md)
+
+## Branch Protection (`main`)
+
+Recommended GitHub branch protection rules for `main`:
+
+- **Require a pull request before merging** (at least 1 approving review, dismiss stale reviews on new commits).
+- **Require status checks to pass before merging**:
+  - Backend unit/integration tests (`python -m pytest -v` and `python -m unittest discover -s tests -v`)
+  - Frontend typecheck, tests, and production build (`npm run typecheck`, `npm test`, `npm run build`)
+- **Require conversation resolution before merging**.
+- **Disallow force pushes** and **disallow branch deletions** on `main`.

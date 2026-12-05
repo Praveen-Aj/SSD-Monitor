@@ -26,6 +26,9 @@ class SchedulerService:
         report_hour_local: int = 0,
         task_name: str = "SSDMonitorStartup",
         logger: logging.Logger | None = None,
+        retention_days: int = 90,
+        max_backups: int = 30,
+        config_provider: Callable[[], dict[str, Any]] | None = None,
     ) -> None:
         self.db = db
         self.report_generator = report_generator
@@ -34,6 +37,9 @@ class SchedulerService:
         self.report_hour_local = int(report_hour_local)
         self.task_name = task_name
         self.logger = logger or logging.getLogger("ssd_monitor.application")
+        self.retention_days = int(retention_days)
+        self.max_backups = int(max_backups)
+        self.config_provider = config_provider
 
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
@@ -87,6 +93,31 @@ class SchedulerService:
                 result["backup_path"] = str(bp)
             except Exception as exc:
                 msg = f"DB backup failed: {exc}"
+                result["errors"].append(msg)
+                self.logger.error(msg)
+
+            try:
+                backups = sorted(
+                    self.backup_dir.glob("ssd_monitor_backup_*.db"),
+                    key=lambda p: (p.stat().st_mtime, p.name),
+                    reverse=True,
+                )
+                for old_backup in backups[self.max_backups:]:
+                    old_backup.unlink(missing_ok=True)
+            except Exception as exc:
+                msg = f"Backup pruning failed: {exc}"
+                result["errors"].append(msg)
+                self.logger.error(msg)
+
+        if self.db is not None and hasattr(self.db, "prune_old_records"):
+            try:
+                retention_days = self.retention_days
+                if self.config_provider is not None:
+                    cfg = self.config_provider() or {}
+                    retention_days = int(cfg.get("retention_days", retention_days))
+                result["pruned"] = self.db.prune_old_records(retention_days)
+            except Exception as exc:
+                msg = f"Record pruning failed: {exc}"
                 result["errors"].append(msg)
                 self.logger.error(msg)
 

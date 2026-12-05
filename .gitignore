@@ -6,6 +6,11 @@ __pycache__/
 venv/
 *.egg-info/
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+test-report/
 
 # Runtime data, logs, backups, reports (kept locally on C:, excluded from git)
 data/
@@ -23,6 +28,7 @@ frontend/dist/
 frontend/.vite/
 .env
 .env.*
+!.env.example
 
 # OS / Editor
 .DS_Store

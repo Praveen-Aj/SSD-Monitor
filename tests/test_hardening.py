@@ -367,8 +367,15 @@ class TestMilestone2Hardening(unittest.TestCase):
             self.assertEqual(health.status_code, 200)
             self.assertLess(elapsed_ms, 500.0)
             self.assertIn("application/json", health.headers.get("content-type", ""))
-            self.assertEqual(health.headers.get("cache-control"), "no-store")
+            self.assertEqual(health.headers.get("cache-control"), "private, no-store")
             self.assertEqual(health.headers.get("x-content-type-options"), "nosniff")
+            self.assertEqual(health.headers.get("x-frame-options"), "DENY")
+            self.assertEqual(health.headers.get("referrer-policy"), "strict-origin-when-cross-origin")
+            self.assertEqual(
+                health.headers.get("permissions-policy"),
+                "camera=(), microphone=(), geolocation=()",
+            )
+            self.assertTrue(health.headers.get("x-request-id"))
 
             # 404 on unknown drive
             self.assertEqual(client.get("/api/v1/drives/UNKNOWN_UID_404").status_code, 404)

@@ -78,6 +78,7 @@ class MonitoringService:
         self._stop_event = threading.Event()
         self._threads: dict[str, threading.Thread] = {}
         self._state_lock = threading.RLock()
+        self._run_once_lock = threading.Lock()
 
         self._devices: list[dict[str, Any]] = []
         self._volumes: list[dict[str, Any]] = []
@@ -250,20 +251,25 @@ class MonitoringService:
                 self._worker_status[name]["running"] = False
 
     def run_once(self) -> dict[str, Any]:
-        """Run one synchronous pass across all monitors (useful for CLI/refresh)."""
-        for name, fn in (
-            ("disk", self._poll_disk),
-            ("availability", self._poll_availability),
-            ("filesystem", self._poll_filesystem),
-            ("events", self._poll_events),
-            ("usb", self._poll_usb),
-            ("smart", self._poll_smart),
-            ("health_eval", self._evaluate_health_and_alerts),
-        ):
-            try:
-                fn()
-            except Exception as exc:
-                self.logger.error("run_once step '%s' failed: %s", name, exc, exc_info=True)
+        """Run one synchronous pass across all monitors (coalescing concurrent calls)."""
+        if not self._run_once_lock.acquire(blocking=False):
+            return self.get_latest_state()
+        try:
+            for name, fn in (
+                ("disk", self._poll_disk),
+                ("availability", self._poll_availability),
+                ("filesystem", self._poll_filesystem),
+                ("events", self._poll_events),
+                ("usb", self._poll_usb),
+                ("smart", self._poll_smart),
+                ("health_eval", self._evaluate_health_and_alerts),
+            ):
+                try:
+                    fn()
+                except Exception as exc:
+                    self.logger.error("run_once step '%s' failed: %s", name, exc, exc_info=True)
+        finally:
+            self._run_once_lock.release()
         return self.get_latest_state()
 
     def _poll_availability(self) -> None:
@@ -276,9 +282,10 @@ class MonitoringService:
         if isinstance(inv, dict) and inv.get("ok"):
             with self._state_lock:
                 self._devices = list(inv.get("devices", []))
-                if inv.get("volumes"):
-                    self._volumes = list(inv.get("volumes", []))
-            self._push_ui("disk_update", {"devices": self._devices, "volumes": self._volumes})
+                self._volumes = list(inv.get("volumes", []))
+                devices_snap = list(self._devices)
+                volumes_snap = list(self._volumes)
+            self._push_ui("disk_update", {"devices": devices_snap, "volumes": volumes_snap})
 
     def _poll_events(self) -> None:
         with self._state_lock:
@@ -380,14 +387,22 @@ class MonitoringService:
             {"reports": reports, "alerts": alerts, "devices": devices, "volumes": volumes},
         )
 
+    @staticmethod
+    def _clamp_interval(value: Any, min_sec: float = 5.0, max_sec: float = 86400.0) -> float:
+        return max(min_sec, min(max_sec, float(value)))
+
     def update_intervals(self, intervals: dict[str, Any]) -> None:
-        """Update worker polling intervals at runtime."""
+        """Update worker polling intervals at runtime with safe min/max bounds."""
         with self._state_lock:
-            for key in ("availability", "disk", "events", "filesystem", "smart"):
+            for key in ("availability", "disk", "events", "filesystem", "smart", "usb"):
                 if key in intervals and intervals[key] is not None:
-                    self.intervals[key] = float(intervals[key])
-            if "availability" in intervals and intervals["availability"] is not None:
-                self.intervals["usb"] = float(intervals["availability"])
+                    self.intervals[key] = self._clamp_interval(intervals[key], 5.0, 86400.0)
+            if (
+                "usb" not in intervals or intervals["usb"] is None
+            ) and "availability" in intervals and intervals["availability"] is not None:
+                self.intervals["usb"] = self.intervals["availability"]
+            if "health_eval" in intervals and intervals["health_eval"] is not None:
+                self.intervals["health_eval"] = self._clamp_interval(intervals["health_eval"], 2.0, 86400.0)
             for name, status in self._worker_status.items():
                 if name in self.intervals:
                     status["interval_sec"] = self.intervals[name]

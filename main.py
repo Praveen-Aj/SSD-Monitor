@@ -150,9 +150,22 @@ def main(argv: list[str] | None = None) -> int:
     mode_group.add_argument("--report-now", action="store_true", help="Generate CSV and HTML reports now and exit")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host for web mode (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8000, help="Bind port for web mode (default: 8000)")
+    parser.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help="Allow binding to non-loopback host addresses",
+    )
     parser.add_argument("--app", action="store_true", help="Open dedicated frameless browser app window on startup")
     parser.add_argument("--tray", action="store_true", help="Show Windows system tray icon in web mode")
     args = parser.parse_args(argv)
+
+    loopback_hosts = {"127.0.0.1", "localhost", "::1"}
+    if args.host.strip().lower() not in loopback_hosts and not args.allow_remote:
+        print(
+            f"Refusing to bind to non-loopback host '{args.host}' without --allow-remote.",
+            file=sys.stderr,
+        )
+        return 1
 
     config = load_config(CONFIG_PATH)
     log_cfg = config.get("logging", {})

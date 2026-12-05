@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
+import threading
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
@@ -18,6 +19,7 @@ from backend.schemas import (
 from utils.helpers import utc_now_iso
 
 router = APIRouter(prefix="/api/v1/reports", tags=["reports"])
+_report_gen_lock = threading.Lock()
 
 
 def _safe_report_entry(path: Path, report_type: str) -> ReportFileItem:
@@ -59,34 +61,35 @@ def generate_reports(
 ) -> ReportGenerateResponse:
     """Generate CSV and/or HTML health reports immediately."""
     req = body or ReportGenerateRequest()
-    payload = build_report_payload(state.db, state.service, state.config)
+    with _report_gen_lock:
+        payload = build_report_payload(state.db, state.service, state.config)
 
-    csv_name: str | None = None
-    html_name: str | None = None
+        csv_name: str | None = None
+        html_name: str | None = None
 
-    if req.format in ("both", "csv"):
-        csv_path = state.report_gen.generate_daily_csv(payload["csv_rows"])
-        csv_name = csv_path.name
+        if req.format in ("both", "csv"):
+            csv_path = state.report_gen.generate_daily_csv(payload["csv_rows"])
+            csv_name = csv_path.name
 
-    if req.format in ("both", "html"):
-        html_path = state.report_gen.generate_health_html(
-            drive_reports=payload["drive_reports"],
-            inventory=payload["inventory"],
-            availability_stats=payload["availability_stats"],
-            error_reset_counts=payload["error_reset_counts"],
-            filesystem_events=payload["filesystem_events"],
-            smart_rows=payload["smart_rows"],
-            capacity_trends=payload["capacity_trends"],
-            active_alerts=payload["active_alerts"],
+        if req.format in ("both", "html"):
+            html_path = state.report_gen.generate_health_html(
+                drive_reports=payload["drive_reports"],
+                inventory=payload["inventory"],
+                availability_stats=payload["availability_stats"],
+                error_reset_counts=payload["error_reset_counts"],
+                filesystem_events=payload["filesystem_events"],
+                smart_rows=payload["smart_rows"],
+                capacity_trends=payload["capacity_trends"],
+                active_alerts=payload["active_alerts"],
+            )
+            html_name = html_path.name
+
+        return ReportGenerateResponse(
+            ok=True,
+            csv_filename=csv_name,
+            html_filename=html_name,
+            generated_at_utc=utc_now_iso(),
         )
-        html_name = html_path.name
-
-    return ReportGenerateResponse(
-        ok=True,
-        csv_filename=csv_name,
-        html_filename=html_name,
-        generated_at_utc=utc_now_iso(),
-    )
 
 
 @router.get("/download/{filename}")

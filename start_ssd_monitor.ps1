@@ -56,11 +56,33 @@ function Test-BackendHealth {
 
 function Get-ListeningPid {
     param([int]$Port)
-    $conn = Get-NetTCPConnection -LocalAddress "127.0.0.1" -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($conn -and $conn.OwningProcess -gt 0) {
-        return [int]$conn.OwningProcess
+    try {
+        $conn = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop | Select-Object -First 1
+        if ($conn -and $conn.OwningProcess -gt 0) {
+            return [int]$conn.OwningProcess
+        }
+    } catch {
+        # No matching listener
     }
     return $null
+}
+
+function Write-PidFile {
+    param(
+        [int]$BackendPid,
+        [int]$LauncherPid,
+        [object]$FrontendPid = $null,
+        [string]$Mode = "prod"
+    )
+    $pids = @{
+        backend_pid  = $BackendPid
+        launcher_pid = $LauncherPid
+        frontend_pid = $FrontendPid
+        mode         = $Mode
+        port         = $BackendPort
+        started_utc  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+    }
+    $pids | ConvertTo-Json | Set-Content -Path $PidFile -Encoding UTF8
 }
 
 # 1. Inspect existing PID file safely
@@ -68,7 +90,12 @@ if (Test-Path $PidFile) {
     $existing = Get-Content $PidFile -ErrorAction SilentlyContinue | ConvertFrom-Json -ErrorAction SilentlyContinue
     if ($existing -and $existing.backend_pid -and (Test-IsSSDMonitorBackendProcess -ProcessId ([int]$existing.backend_pid))) {
         if (Test-BackendHealth -Url $HealthUrl) {
-            Write-Host "SSD-Monitor backend is already running (PID $($existing.backend_pid)) on http://127.0.0.1:$BackendPort" -ForegroundColor Yellow
+            $listeningPid = Get-ListeningPid -Port $BackendPort
+            $actualBackendPid = if ($listeningPid) { $listeningPid } else { [int]$existing.backend_pid }
+            $actualLauncherPid = if ($existing.launcher_pid) { [int]$existing.launcher_pid } else { $actualBackendPid }
+            $actualMode = if ($existing.mode) { [string]$existing.mode } else { if ($Dev) { "dev" } else { "prod" } }
+            Write-PidFile -BackendPid $actualBackendPid -LauncherPid $actualLauncherPid -FrontendPid $existing.frontend_pid -Mode $actualMode
+            Write-Host "SSD-Monitor backend is already running (PID $actualBackendPid) on http://127.0.0.1:$BackendPort" -ForegroundColor Yellow
             exit 0
         }
     }
@@ -80,6 +107,8 @@ if (Test-Path $PidFile) {
 $portOwner = Get-ListeningPid -Port $BackendPort
 if ($portOwner) {
     if ((Test-IsSSDMonitorBackendProcess -ProcessId $portOwner) -and (Test-BackendHealth -Url $HealthUrl)) {
+        $modeGuess = if ($Dev) { "dev" } else { "prod" }
+        Write-PidFile -BackendPid $portOwner -LauncherPid $portOwner -Mode $modeGuess
         Write-Host "SSD-Monitor backend is already running (PID $portOwner) on http://127.0.0.1:$BackendPort" -ForegroundColor Yellow
         exit 0
     }
@@ -158,19 +187,16 @@ try {
         throw "Backend health check timed out after ${HealthTimeoutSec}s at $HealthUrl."
     }
 
-    $pids = @{
-        backend_pid = $backendProc.Id
-        frontend_pid = if ($frontendProc) { $frontendProc.Id } else { $null }
-        mode = if ($Dev) { "dev" } else { "prod" }
-        port = $BackendPort
-        started_utc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-    }
-    $pids | ConvertTo-Json | Set-Content -Path $PidFile -Encoding UTF8
+    $listeningPid = Get-ListeningPid -Port $BackendPort
+    $actualBackendPid = if ($listeningPid) { $listeningPid } else { $backendProc.Id }
+    $frontendPidVal = if ($frontendProc) { $frontendProc.Id } else { $null }
+    $modeVal = if ($Dev) { "dev" } else { "prod" }
+    Write-PidFile -BackendPid $actualBackendPid -LauncherPid $backendProc.Id -FrontendPid $frontendPidVal -Mode $modeVal
 
     if ($Dev -and $frontendProc) {
         Write-Host "Frontend Vite dev server running (PID $($frontendProc.Id)) on http://127.0.0.1:$FrontendPort" -ForegroundColor Green
     }
-    Write-Host "SSD-Monitor backend healthy (PID $($backendProc.Id)) at http://127.0.0.1:$BackendPort" -ForegroundColor Green
+    Write-Host "SSD-Monitor backend healthy (PID $actualBackendPid) at http://127.0.0.1:$BackendPort" -ForegroundColor Green
     if ($App) {
         $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
         if (-not (Test-Path $edge)) { $edge = "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe" }

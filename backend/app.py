@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import os
+import re
 import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator
 
+import anyio
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from backend.deps import BASE_DIR, CONFIG_PATH, AppState, build_report_payload, load_config
@@ -20,7 +23,20 @@ from core.report_generator import ReportGenerator
 from services.monitoring_service import MonitoringService
 from services.notification_service import NotificationService
 from services.scheduler import SchedulerService
-from utils.logger import get_logger, log_essential_error, setup_logging
+from utils.logger import get_logger, log_essential_error, request_id_var, setup_logging
+
+
+_REQUEST_ID_SANITIZE_RE = re.compile(r"[^A-Za-z0-9_-]")
+
+
+class ImmutableStaticFiles(StaticFiles):
+    """StaticFiles subclass that sets immutable cache headers for hashed frontend assets."""
+
+    async def get_response(self, path: str, scope) -> Response:
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
 
 
 def create_app(
@@ -143,20 +159,33 @@ def create_app(
             "http://localhost:8000",
             "http://127.0.0.1:8000",
         ],
-        allow_credentials=True,
+        allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Accept"],
     )
+
+    _security_headers = {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    }
 
     @app_instance.middleware("http")
     async def request_and_error_logging_middleware(request: Request, call_next):
         started = time.perf_counter()
         api_logger = get_logger("api")
+        raw_req_id = request.headers.get("X-Request-ID", "").strip()
+        sanitized_req_id = _REQUEST_ID_SANITIZE_RE.sub("", raw_req_id)[:64]
+        req_id = sanitized_req_id or uuid.uuid4().hex
+        token = request_id_var.set(req_id)
         try:
             response = await call_next(request)
-            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            for header, value in _security_headers.items():
+                response.headers.setdefault(header, value)
+            response.headers["X-Request-ID"] = req_id
             if request.url.path.startswith("/api/"):
-                response.headers.setdefault("Cache-Control", "no-store")
+                response.headers.setdefault("Cache-Control", "private, no-store")
             elapsed_ms = (time.perf_counter() - started) * 1000.0
             api_logger.info(
                 "%s %s -> %d (%.1fms)",
@@ -179,10 +208,22 @@ def create_app(
             state: AppState | None = getattr(request.app.state, "monitor_state", None)
             if state is not None and state.db is not None:
                 try:
-                    state.db.log_app_error("api", f"{request.method} {request.url.path}: {exc}")
-                except Exception:
-                    pass
-            return JSONResponse(status_code=500, content={"detail": "Internal server error"})
+                    await anyio.to_thread.run_sync(
+                        state.db.log_app_error,
+                        "api",
+                        f"{request.method} {request.url.path}: {exc}",
+                    )
+                except Exception as db_exc:
+                    api_logger.warning("Failed to persist API error to database: %s", db_exc)
+            err_response = JSONResponse(status_code=500, content={"detail": "Internal server error"})
+            for header, value in _security_headers.items():
+                err_response.headers.setdefault(header, value)
+            err_response.headers["X-Request-ID"] = req_id
+            if request.url.path.startswith("/api/"):
+                err_response.headers.setdefault("Cache-Control", "private, no-store")
+            return err_response
+        finally:
+            request_id_var.reset(token)
 
     # Register API v1 routes
     app_instance.include_router(system.router)
@@ -198,7 +239,7 @@ def create_app(
     if dist_dir.is_dir():
         assets_dir = dist_dir / "assets"
         if assets_dir.is_dir():
-            app_instance.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend_assets")
+            app_instance.mount("/assets", ImmutableStaticFiles(directory=str(assets_dir)), name="frontend_assets")
 
         @app_instance.get("/{full_path:path}", include_in_schema=False)
         async def serve_spa(full_path: str):
@@ -209,7 +250,7 @@ def create_app(
                 return FileResponse(str(candidate))
             index_file = dist_dir / "index.html"
             if index_file.is_file():
-                return FileResponse(str(index_file))
+                return FileResponse(str(index_file), headers={"Cache-Control": "no-cache"})
             return JSONResponse(status_code=404, content={"detail": "Frontend build not found"})
 
     return app_instance

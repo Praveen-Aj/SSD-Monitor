@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import csv
 import html
+import os
+import tempfile
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -41,6 +44,7 @@ class ReportGenerator:
         self.base_dir = Path(base_dir)
         self.daily_dir = self.base_dir / "reports" / "daily"
         self.health_dir = self.base_dir / "reports" / "health"
+        self._write_lock = threading.Lock()
 
     def generate_daily_csv(
         self,
@@ -79,32 +83,49 @@ class ReportGenerator:
         ]
 
         now_iso = _utc_now().strftime("%Y-%m-%dT%H:%M:%SZ")
-        with target.open("w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
-            writer.writeheader()
-            for row in drive_rows:
-                writer.writerow(
-                    {
-                        "timestamp_utc": row.get("timestamp_utc", now_iso),
-                        "hardware_uid": row.get("hardware_uid", ""),
-                        "drive_label": row.get("drive_label", ""),
-                        "model": row.get("model", ""),
-                        "bus_type": row.get("bus_type", ""),
-                        "is_connected": row.get("is_connected", ""),
-                        "availability_pct": row.get("availability_pct", ""),
-                        "overall_status": row.get("overall_status", "UNKNOWN"),
-                        "headline_reason": row.get("headline_reason", ""),
-                        "temperature_c": row.get("temperature_c") if row.get("temperature_c") is not None else "NOT AVAILABLE",
-                        "smart_status": row.get("smart_status", "NOT AVAILABLE"),
-                        "total_bytes": row.get("total_bytes", ""),
-                        "free_bytes": row.get("free_bytes", ""),
-                        "free_pct": row.get("free_pct", ""),
-                        "error_count": row.get("error_count", 0),
-                        "reset_count": row.get("reset_count", 0),
-                        "filesystem_event_count": row.get("filesystem_event_count", 0),
-                        "active_alert_count": row.get("active_alert_count", 0),
-                    }
-                )
+        with self._write_lock:
+            tmp_path: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w",
+                    newline="",
+                    encoding="utf-8",
+                    dir=target.parent,
+                    prefix=f".{target.stem}_",
+                    suffix=".tmp",
+                    delete=False,
+                ) as f:
+                    tmp_path = Path(f.name)
+                    writer = csv.DictWriter(f, fieldnames=fieldnames)
+                    writer.writeheader()
+                    for row in drive_rows:
+                        writer.writerow(
+                            {
+                                "timestamp_utc": row.get("timestamp_utc", now_iso),
+                                "hardware_uid": row.get("hardware_uid", ""),
+                                "drive_label": row.get("drive_label", ""),
+                                "model": row.get("model", ""),
+                                "bus_type": row.get("bus_type", ""),
+                                "is_connected": row.get("is_connected", ""),
+                                "availability_pct": row.get("availability_pct", ""),
+                                "overall_status": row.get("overall_status", "UNKNOWN"),
+                                "headline_reason": row.get("headline_reason", ""),
+                                "temperature_c": row.get("temperature_c") if row.get("temperature_c") is not None else "NOT AVAILABLE",
+                                "smart_status": row.get("smart_status", "NOT AVAILABLE"),
+                                "total_bytes": row.get("total_bytes", ""),
+                                "free_bytes": row.get("free_bytes", ""),
+                                "free_pct": row.get("free_pct", ""),
+                                "error_count": row.get("error_count", 0),
+                                "reset_count": row.get("reset_count", 0),
+                                "filesystem_event_count": row.get("filesystem_event_count", 0),
+                                "active_alert_count": row.get("active_alert_count", 0),
+                            }
+                        )
+                os.replace(tmp_path, target)
+            except Exception:
+                if tmp_path is not None:
+                    tmp_path.unlink(missing_ok=True)
+                raise
 
         return target
 
@@ -228,7 +249,24 @@ class ReportGenerator:
 </body>
 </html>
 """
-        target.write_text(doc, encoding="utf-8")
+        with self._write_lock:
+            tmp_path: Path | None = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w",
+                    encoding="utf-8",
+                    dir=target.parent,
+                    prefix=f".{target.stem}_",
+                    suffix=".tmp",
+                    delete=False,
+                ) as f:
+                    tmp_path = Path(f.name)
+                    f.write(doc)
+                os.replace(tmp_path, target)
+            except Exception:
+                if tmp_path is not None:
+                    tmp_path.unlink(missing_ok=True)
+                raise
         return target
 
     @staticmethod

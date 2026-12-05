@@ -38,6 +38,7 @@ class SystemHealthResponse(BaseModel):
     connected_targets: int
     total_targets: int
     target_drives: list[str]
+    is_elevated: bool | None = None
     timestamp_utc: str
 
 
@@ -352,10 +353,10 @@ class NotificationsConfig(BaseModel):
 class PathsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    database: str = "data/ssd_monitor.db"
-    logs: str = "logs"
-    backups: str = "backups"
-    reports: str = "reports"
+    database: str = Field(default="data/ssd_monitor.db", min_length=1, max_length=260)
+    logs: str = Field(default="logs", min_length=1, max_length=260)
+    backups: str = Field(default="backups", min_length=1, max_length=260)
+    reports: str = Field(default="reports", min_length=1, max_length=260)
 
     @field_validator("database", "logs", "backups", "reports")
     @classmethod

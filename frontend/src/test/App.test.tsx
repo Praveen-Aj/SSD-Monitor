@@ -466,4 +466,68 @@ describe("SSD Monitor Frontend (mocked fetch)", () => {
     expect(await screen.findByText("Settings validated and saved to config.json.")).toBeInTheDocument();
     expect(screen.getByLabelText("Availability (s)")).toBeInTheDocument();
   });
+
+  it("supports hash Back/Forward navigation, reversed date validation, alert status toast, and settings cross-field validation", async () => {
+    render(<App />);
+    await screen.findByText("FOXIN (E:)");
+
+    // 1. Hash navigation & Back/Forward simulation
+    fireEvent.click(screen.getByRole("button", { name: "Activity Log" }));
+    expect(await screen.findByText("Storage activity & events")).toBeInTheDocument();
+    expect(window.location.hash).toBe("#/events");
+
+    // Simulate browser Back to overview
+    window.location.hash = "#/overview";
+    fireEvent(window, new HashChangeEvent("hashchange"));
+    expect(await screen.findByText("Monitoring Active")).toBeInTheDocument();
+
+    // Simulate browser Forward to events via popstate
+    window.location.hash = "#/events";
+    fireEvent(window, new PopStateEvent("popstate"));
+    expect(await screen.findByText("Storage activity & events")).toBeInTheDocument();
+
+    // Verify aria-selected on clicked event row
+    const eventCell = await screen.findByText("UASPStor · 129");
+    const row = eventCell.closest("tr");
+    expect(row).toHaveAttribute("aria-selected", "false");
+    fireEvent.click(eventCell);
+    expect(row).toHaveAttribute("aria-selected", "true");
+
+    // 2. Reversed date range validation (must not show "No matching storage events")
+    fireEvent.change(screen.getByLabelText("From date (UTC filter)"), {
+      target: { value: "2026-12-10" },
+    });
+    const callsAfterDateFrom = fetchMock.mock.calls.length;
+    fireEvent.change(screen.getByLabelText("To date (UTC filter)"), {
+      target: { value: "2026-12-01" },
+    });
+    expect(
+      await screen.findByText(/Invalid date range: "From date \(2026-12-10\)" cannot be after "To date \(2026-12-01\)"/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("No matching storage events")).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.length).toBe(callsAfterDateFrom);
+
+    // 3. Alert accessible role="status" toast after Acknowledge
+    fireEvent.click(screen.getByRole("button", { name: /Alerts/i }));
+    await screen.findByText(/USB storage bridge reset/i);
+    fireEvent.click(screen.getByRole("button", { name: "Acknowledge" }));
+    const toast = await screen.findByRole("status");
+    expect(toast).toHaveTextContent(/Alert acknowledged/i);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    // 4. Settings cross-field validation & aria-pressed on pace presets
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await screen.findByText("Monitoring configuration");
+    const standardBtn = screen.getByRole("button", { name: /Standard \(Recommended\)/i });
+    expect(standardBtn).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.change(screen.getByLabelText("Free capacity critical (%)"), {
+      target: { value: "25" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save configuration" }));
+    expect(
+      await screen.findByText("Free capacity critical (%) must be strictly less than warning (%)."),
+    ).toBeInTheDocument();
+  });
 });

@@ -2,16 +2,49 @@
 
 from __future__ import annotations
 
+import contextvars
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+import re
 import sys
 from typing import Any
 
 _ROOT_LOGGER_NAME = "ssd_monitor"
 _ESSENTIAL_ERROR_HANDLER_NAME = "ssd_monitor_essential_error"
-_LOG_FORMAT = "%(asctime)s | %(levelname)-8s | %(name)s | %(threadName)s | %(message)s"
+_LOG_FORMAT = "%(asctime)s | %(levelname)-8s | %(name)s | %(threadName)s | req=%(request_id)s | %(message)s"
 _DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
+
+request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
+
+_SENSITIVE_KV_RE = re.compile(
+    r'(?i)(["\']?(?:password|refresh_token|api_key|secret|token|authorization)["\']?\s*[:=]\s*)'
+    r'(?:"[^"]*"|\'[^\']*\'|Bearer\s+\S+|\S+)'
+)
+_BEARER_RE = re.compile(r"(?i)\b(Bearer\s+)\S+")
+
+
+def _redact_text(text: str) -> str:
+    """Redact sensitive credential key/value pairs and bearer tokens from log text."""
+    redacted = _SENSITIVE_KV_RE.sub(r"\1[REDACTED]", text)
+    return _BEARER_RE.sub(r"\1[REDACTED]", redacted)
+
+
+class RequestContextAndRedactionFilter(logging.Filter):
+    """Inject request_id from ContextVar and redact sensitive credential patterns."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if not getattr(record, "request_id", None):
+            record.request_id = request_id_var.get("-") or "-"
+        try:
+            message = record.getMessage()
+        except Exception:
+            message = str(record.msg)
+        redacted = _redact_text(message)
+        if redacted != message or record.args:
+            record.msg = redacted
+            record.args = None
+        return True
 
 
 class _MonitoringFilter(logging.Filter):
@@ -55,6 +88,7 @@ def setup_logging(
             pass
 
     formatter = logging.Formatter(_LOG_FORMAT, datefmt=_DATE_FORMAT)
+    context_filter = RequestContextAndRedactionFilter()
 
     app_handler = RotatingFileHandler(
         log_path / "application.log",
@@ -64,6 +98,7 @@ def setup_logging(
     )
     app_handler.setLevel(resolved_level)
     app_handler.setFormatter(formatter)
+    app_handler.addFilter(context_filter)
     logger.addHandler(app_handler)
 
     mon_handler = RotatingFileHandler(
@@ -74,6 +109,7 @@ def setup_logging(
     )
     mon_handler.setLevel(min(resolved_level, logging.INFO))
     mon_handler.setFormatter(formatter)
+    mon_handler.addFilter(context_filter)
     mon_handler.addFilter(_MonitoringFilter())
     logger.addHandler(mon_handler)
 
@@ -87,12 +123,14 @@ def setup_logging(
     err_handler.set_name(_ESSENTIAL_ERROR_HANDLER_NAME)
     err_handler.setLevel(logging.ERROR)
     err_handler.setFormatter(formatter)
+    err_handler.addFilter(context_filter)
     logger.addHandler(err_handler)
 
     if console:
         console_handler = logging.StreamHandler(sys.stdout)
         console_handler.setLevel(resolved_level)
         console_handler.setFormatter(formatter)
+        console_handler.addFilter(context_filter)
         logger.addHandler(console_handler)
 
     return logger

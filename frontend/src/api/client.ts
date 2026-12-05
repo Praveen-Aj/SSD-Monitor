@@ -26,13 +26,16 @@ export class ApiError extends Error {
   }
 }
 
-async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+async function requestJson<T>(
+  url: string,
+  init?: RequestInit & { signal?: AbortSignal },
+): Promise<T> {
   const response = await fetch(url, {
+    ...init,
     headers: {
       "Content-Type": "application/json",
       ...(init?.headers ?? {}),
     },
-    ...init,
   });
 
   if (!response.ok) {
@@ -90,8 +93,8 @@ export const apiClient = {
     return requestJson<SystemHealth>("/api/v1/system/health");
   },
 
-  async getWorkers(): Promise<WorkerStatus[]> {
-    const data = await requestJson<unknown>("/api/v1/system/workers");
+  async getWorkers(signal?: AbortSignal): Promise<WorkerStatus[]> {
+    const data = await requestJson<unknown>("/api/v1/system/workers", { signal });
     if (Array.isArray(data)) {
       return data as WorkerStatus[];
     }
@@ -115,8 +118,8 @@ export const apiClient = {
     });
   },
 
-  async getDrives(): Promise<DriveDevice[]> {
-    const data = await requestJson<unknown>("/api/v1/drives");
+  async getDrives(signal?: AbortSignal): Promise<DriveDevice[]> {
+    const data = await requestJson<unknown>("/api/v1/drives", { signal });
     return unwrapList<DriveDevice>(data, ["drives", "items"]);
   },
 
@@ -141,13 +144,13 @@ export const apiClient = {
     return data as DriveDevice;
   },
 
-  async getVolumes(): Promise<VolumeInfo[]> {
-    const data = await requestJson<unknown>("/api/v1/volumes");
+  async getVolumes(signal?: AbortSignal): Promise<VolumeInfo[]> {
+    const data = await requestJson<unknown>("/api/v1/volumes", { signal });
     return unwrapList<VolumeInfo>(data, ["volumes", "items"]);
   },
 
-  async getAllHealthReports(): Promise<Record<string, DriveHealthReport>> {
-    const data = await requestJson<unknown>("/api/v1/health");
+  async getAllHealthReports(signal?: AbortSignal): Promise<Record<string, DriveHealthReport>> {
+    const data = await requestJson<unknown>("/api/v1/health", { signal });
     if (data && typeof data === "object") {
       const obj = data as Record<string, unknown>;
       if (obj.reports && typeof obj.reports === "object") {
@@ -183,7 +186,7 @@ export const apiClient = {
     return unwrapList<UsbHistoryItem>(data, ["events", "items", "usb_history"]);
   },
 
-  async getEvents(params: EventQueryParams): Promise<EventsPageResponse> {
+  async getEvents(params: EventQueryParams, signal?: AbortSignal): Promise<EventsPageResponse> {
     const sp = new URLSearchParams();
     if (params.page) sp.set("page", String(params.page));
     if (params.page_size) sp.set("page_size", String(params.page_size));
@@ -197,7 +200,7 @@ export const apiClient = {
     if (params.sort_by) sp.set("sort_by", params.sort_by);
     if (params.sort_dir || params.sort) sp.set("sort_dir", params.sort_dir ?? params.sort ?? "desc");
 
-    const data = await requestJson<unknown>(`/api/v1/events?${sp.toString()}`);
+    const data = await requestJson<unknown>(`/api/v1/events?${sp.toString()}`, { signal });
     if (data && typeof data === "object") {
       const obj = data as Partial<EventsPageResponse> & { events?: WindowsEventItem[] };
       const items = obj.items ?? obj.events ?? [];
@@ -210,9 +213,9 @@ export const apiClient = {
     return { items: [], total: 0, page: 1, page_size: 25, total_pages: 1 };
   },
 
-  async getAlerts(status?: string): Promise<AlertItem[]> {
+  async getAlerts(status?: string, signal?: AbortSignal): Promise<AlertItem[]> {
     const qs = status && status !== "ALL" ? `?status=${encodeURIComponent(status)}` : "";
-    const data = await requestJson<unknown>(`/api/v1/alerts${qs}`);
+    const data = await requestJson<unknown>(`/api/v1/alerts${qs}`, { signal });
     return unwrapList<AlertItem>(data, ["alerts", "items"]);
   },
 

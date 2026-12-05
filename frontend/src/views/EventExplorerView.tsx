@@ -36,6 +36,8 @@ export function EventExplorerView() {
   const [error, setError] = useState<string | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<WindowsEventItem | null>(null);
 
+  const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Local";
+
   const loadEvents = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -43,6 +45,16 @@ export function EventExplorerView() {
     if (cleanedEventId && !/^\d+$/.test(cleanedEventId)) {
       setLoading(false);
       setError("Event ID must be a numeric identifier (e.g. 129, 51, 153).");
+      return;
+    }
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      setLoading(false);
+      setEvents([]);
+      setTotal(0);
+      setTotalPages(1);
+      setError(
+        `Invalid date range: "From date (${dateFrom})" cannot be after "To date (${dateTo})".`,
+      );
       return;
     }
     try {
@@ -182,7 +194,7 @@ export function EventExplorerView() {
 
           <div>
             <label htmlFor="ev-date" className="mb-1.5 block text-[11px] font-medium text-zinc-400">
-              From date (UTC)
+              From date (UTC filter)
             </label>
             <input
               id="ev-date"
@@ -217,7 +229,7 @@ export function EventExplorerView() {
 
           <div>
             <label htmlFor="ev-date-to" className="mb-1.5 block text-[11px] font-medium text-zinc-400">
-              To date (UTC)
+              To date (UTC filter)
             </label>
             <input
               id="ev-date-to"
@@ -293,6 +305,10 @@ export function EventExplorerView() {
               <SkeletonBlock className="h-10" />
               <SkeletonBlock className="h-10" />
             </div>
+          ) : error && events.length === 0 ? (
+            <div className="p-6 text-center text-xs text-zinc-400">
+              Fix the filter error above to query storage events.
+            </div>
           ) : events.length === 0 ? (
             <div className="p-6">
               <EmptyState
@@ -307,7 +323,7 @@ export function EventExplorerView() {
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-white/[0.07] bg-white/[0.02] text-[11px] uppercase tracking-wider text-zinc-400">
                     <tr>
-                      <th className="px-4 py-3 font-medium">Time (Local)</th>
+                      <th className="px-4 py-3 font-medium">Time (Local · {localTz})</th>
                       <th className="px-4 py-3 font-medium">Summary</th>
                       <th className="px-4 py-3 font-medium">Provider · ID</th>
                       <th className="px-4 py-3 font-medium">Severity</th>
@@ -322,6 +338,7 @@ export function EventExplorerView() {
                         <tr
                           key={`${ev.provider}-${ev.record_id}-${ev.id}`}
                           tabIndex={0}
+                          aria-selected={isSelected}
                           onClick={() => setSelectedEvent(ev)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter" || e.key === " ") {
@@ -412,9 +429,15 @@ export function EventExplorerView() {
 
             <dl className="mt-4 space-y-2.5 text-xs">
               <div className="flex justify-between gap-2">
-                <dt className="text-zinc-500">Created (Local)</dt>
+                <dt className="text-zinc-500">Created ({localTz})</dt>
                 <dd className="font-mono tabular-nums text-zinc-200">
                   {formatUtcToLocal(selectedEvent.time_created_utc)}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-zinc-500">Created (UTC)</dt>
+                <dd className="font-mono tabular-nums text-zinc-400">
+                  {selectedEvent.time_created_utc}
                 </dd>
               </div>
               <div className="flex justify-between gap-2">

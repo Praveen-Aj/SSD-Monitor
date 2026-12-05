@@ -179,43 +179,45 @@ class TestEventMonitor(unittest.TestCase):
                     returncode=0,
                     data=["disk", "UASPStor", "Ntfs", "Microsoft-Windows-Ntfs"],
                 )
-            if "ProviderName='disk'" in script:
-                return PSResult(
-                    ok=True,
-                    stdout="",
-                    stderr="",
-                    returncode=0,
-                    data=[
-                        {
-                            "RecordId": 500,
-                            "Id": 51,
-                            "LevelDisplayName": "Warning",
-                            "ProviderName": "disk",
-                            "LogName": "System",
-                            "TimeCreated": "2026-11-28T10:00:00Z",
-                            "Message": "Error on \\Device\\Harddisk1\\DR1",
-                        }
-                    ],
-                )
-            if "ProviderName='UASPStor'" in script:
-                return PSResult(
-                    ok=True,
-                    stdout="",
-                    stderr="",
-                    returncode=0,
-                    data=[
-                        {
-                            "RecordId": 900,
-                            "Id": 129,
-                            "LevelDisplayName": "Warning",
-                            "ProviderName": "UASPStor",
-                            "LogName": "System",
-                            "TimeCreated": "2026-11-28T10:01:00Z",
-                            "Message": "Reset to device, \\Device\\RaidPort4, was issued.",
-                        }
-                    ],
-                )
-            return PSResult(ok=True, stdout="[]", stderr="", returncode=0, data=[])
+            if "$specs = @(" in script:
+                payload: dict[str, dict[str, object]] = {}
+                if "Provider='disk'" in script:
+                    payload["disk"] = {
+                        "ok": True,
+                        "events": [
+                            {
+                                "RecordId": 500,
+                                "Id": 51,
+                                "LevelDisplayName": "Warning",
+                                "ProviderName": "disk",
+                                "LogName": "System",
+                                "TimeCreated": "2026-11-28T10:00:00Z",
+                                "Message": "Error on \\Device\\Harddisk1\\DR1",
+                            }
+                        ],
+                        "error": "",
+                    }
+                if "Provider='UASPStor'" in script:
+                    payload["UASPStor"] = {
+                        "ok": True,
+                        "events": [
+                            {
+                                "RecordId": 900,
+                                "Id": 129,
+                                "LevelDisplayName": "Warning",
+                                "ProviderName": "UASPStor",
+                                "LogName": "System",
+                                "TimeCreated": "2026-11-28T10:01:00Z",
+                                "Message": "Reset to device, \\Device\\RaidPort4, was issued.",
+                            }
+                        ],
+                        "error": "",
+                    }
+                for p in ("Ntfs", "Microsoft-Windows-Ntfs"):
+                    if f"Provider='{p}'" in script:
+                        payload[p] = {"ok": True, "events": [], "error": ""}
+                return PSResult(ok=True, stdout="", stderr="", returncode=0, data=payload)
+            return PSResult(ok=True, stdout="{}", stderr="", returncode=0, data={})
 
         with patch("core.event_monitor.run_powershell", side_effect=fake_ps):
             res1 = monitor.poll(devices=self.devices, volumes=self.volumes)
